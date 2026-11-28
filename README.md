@@ -5,95 +5,52 @@ Backend API for the House of Scent online store, inventory management, physical-
 ## Stack
 
 - NestJS + TypeScript
-- PostgreSQL
-- Prisma ORM
+- PostgreSQL + Prisma
+- JWT for admin/staff authentication
 - Jest
 - Swagger / OpenAPI
 - Docker Compose for local PostgreSQL
 
-## Current milestone
+## Authentication boundary
 
-**Milestone 0 — project foundation**
+- **Customers do not log in.** Customer-facing browsing and checkout are guest flows.
+- Only business users (owner, admin, manager and staff) have accounts.
+- Admin endpoints are protected with bearer JWT authentication and role checks.
+- The first OWNER is created only through the controlled bootstrap script. Public/admin user creation cannot assign OWNER.
+- OWNER can create ADMIN, MANAGER and STAFF accounts. ADMIN can create MANAGER and STAFF accounts.
 
-- NestJS application bootstrap
-- Global request validation
-- API version prefix (`/api/v1`)
-- Swagger documentation (`/docs`)
-- PostgreSQL connection through Prisma
-- Liveness and readiness endpoints
-- Initial commerce and inventory data model
+## Getting started
 
-Business modules will be implemented incrementally after the foundation is reviewed and tested.
+1. Install dependencies: `npm install`
+2. Copy environment: `cp .env.example .env`
+3. Set a strong `JWT_SECRET` (at least 32 random characters).
+4. Start PostgreSQL: `docker compose up -d postgres`
+5. Generate Prisma client: `npm run prisma:generate`
+6. Create local schema migration: `npm run prisma:migrate -- --name init`
+7. Create first owner by setting `BOOTSTRAP_OWNER_NAME`, `BOOTSTRAP_OWNER_EMAIL`, and `BOOTSTRAP_OWNER_PASSWORD` in `.env`, then run `npm run admin:bootstrap-owner`.
+8. Start API: `npm run start:dev`
+
+## Admin API
+
+- `POST /api/v1/admin/auth/login` — admin/staff login
+- `GET /api/v1/admin/auth/me` — current authenticated admin profile
+- `POST /api/v1/admin/users` — create staff/admin account (OWNER or ADMIN; role restrictions apply)
+- `GET /api/v1/admin/users` — list business users (OWNER, ADMIN, MANAGER)
+
+Swagger: `http://localhost:3000/docs`
+
+## Public customer API
+
+Customer-facing routes will be public and will not require customer accounts. The customer identity stored on an order is contact/shipping information, not an authenticated login.
 
 ## Core business rules
 
 1. Online orders and in-store POS sales use the same product and inventory records.
-2. A product can belong to a category and has a SKU, product type, cost price and selling price.
-3. Inventory is tracked per branch, allowing the system to start with one shop and support more branches later.
-4. Pending orders can reserve stock so the same units are not sold twice.
-5. Stock on hand is reduced only when payment is confirmed and the sale is finalized.
-6. A receipt is issued only after payment confirmation.
-7. Stock adjustments, restocks, sales, returns, reservations and damage must create an auditable stock movement.
-8. Profit reporting depends on capturing the product cost price as well as the selling price.
+2. Inventory is tracked per branch, with support for multiple branches.
+3. Pending orders can reserve stock to prevent overselling.
+4. Stock on hand is reduced only when payment is confirmed and the sale is finalized.
+5. A receipt is issued only after payment confirmation.
+6. Stock adjustments, restocks, sales, returns, reservations and damage must create an auditable movement.
+7. Profit reporting depends on capturing product cost as well as selling price.
 
-These rules will be enforced in transactional service methods, not by trusting values sent by the browser.
-
-## Getting started
-
-### 1. Install dependencies
-
-```bash
-npm install
-```
-
-### 2. Configure environment
-
-```bash
-cp .env.example .env
-```
-
-Update the values in `.env` if your local PostgreSQL settings differ.
-
-### 3. Start PostgreSQL
-
-```bash
-docker compose up -d postgres
-```
-
-### 4. Generate the Prisma client and run the first migration
-
-```bash
-npm run prisma:generate
-npm run prisma:migrate -- --name init
-```
-
-### 5. Start the API
-
-```bash
-npm run start:dev
-```
-
-## Local endpoints
-
-- `GET http://localhost:3000/api/v1/health/live` — API liveness
-- `GET http://localhost:3000/api/v1/health/ready` — API and database readiness
-- `http://localhost:3000/docs` — Swagger API documentation
-
-## Planned implementation order
-
-1. Authentication, users, roles and permissions
-2. Product categories and product management
-3. Branch-aware inventory and stock movement history
-4. In-store POS: draft sale, payment confirmation, receipt generation
-5. Online customer orders and checkout
-6. Payment gateway integration and webhook verification
-7. Receipt printing integration
-8. Sales reports, profit summaries and low-stock alerts
-
-## Security notes
-
-- Never commit `.env` or production secrets.
-- Passwords will be stored as secure hashes, never as plaintext.
-- Payment confirmation must come from a trusted verification flow; staff confirmation should be audited.
-- Inventory changes and order/payment transitions must run in database transactions.
-- Role checks must be enforced by the API, not only hidden in the admin interface.
+Never commit `.env` or production secrets. Passwords are hashed; role checks are enforced by the API.
