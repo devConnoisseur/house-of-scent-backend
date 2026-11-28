@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: house-of-scent-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-hos}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hos_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-house_of_scent}
+    ports:
+      - "5432:5432"
+    volumes:
+      - house_of_scent_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hos} -d ${POSTGRES_DB:-house_of_scent}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  house_of_scent_postgres_data:
