@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, StockMovementType, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { reconcileLowStock } from './low-stock.helper';
 import { AdjustStockDto } from './dto/adjust-stock.dto';
 import { InventoryQueryDto } from './dto/inventory-query.dto';
 import { SetReorderLevelDto } from './dto/set-reorder-level.dto';
@@ -54,6 +55,7 @@ export class InventoryService {
       if (next < current.quantity_reserved) throw new BadRequestException('Stock change would reduce on-hand quantity below reserved stock');
       if (next < 0) throw new BadRequestException('Insufficient stock for this operation');
       const inventory = await tx.inventory.update({ where: { productId_branchId: { productId, branchId } }, data: { quantityOnHand: next } });
+      await reconcileLowStock(tx, productId, branchId, inventory.quantityOnHand - inventory.quantityReserved, inventory.reorderLevel);
       const movement = await tx.stockMovement.create({ data: {
         productId, branchId, createdById: actor.id, type, quantityChange: delta,
         quantityOnHandAfter: inventory.quantityOnHand, quantityReservedAfter: inventory.quantityReserved,
@@ -64,11 +66,25 @@ export class InventoryService {
   }
   async setReorderLevel(dto: SetReorderLevelDto, actor: InventoryActor) {
     this.assertBranch(actor, dto.branchId);
-    const branch = await this.prisma.branch.findUnique({ where: { id: dto.branchId }, select: { id: true, isActive: true } });
-    if (!branch?.isActive) throw new NotFoundException('Active branch not found');
-    const product = await this.prisma.product.findUnique({ where: { id: dto.productId }, select: { id: true } });
-    if (!product) throw new NotFoundException('Product not found');
-    return this.prisma.inventory.upsert({ where: { productId_branchId: { productId: dto.productId, branchId: dto.branchId } }, create: { productId: dto.productId, branchId: dto.branchId, reorderLevel: dto.reorderLevel }, update: { reorderLevel: dto.reorderLevel } });
+    return this.prisma.$transaction(async tx => {
+      const branch = await tx.branch.findUnique({ where: { id: dto.branchId }, select: { id: true, isActive: true } });
+      if (!branch?.isActive) throw new NotFoundException('Active branch not found');
+      const product = await tx.product.findUnique({ where: { id: dto.productId }, select: { id: true, isActive: true } });
+      if (!product?.isActive) throw new NotFoundException('Active product not found');
+      await tx.inventory.upsert({
+        where: { productId_branchId: { productId: dto.productId, branchId: dto.branchId } },
+        create: { productId: dto.productId, branchId: dto.branchId },
+        update: {},
+      });
+      await tx.$queryRaw`SELECT id FROM inventory WHERE product_id = ${dto.productId}::uuid AND branch_id = ${dto.branchId}::uuid FOR UPDATE`;
+      const inventory = await tx.inventory.update({
+        where: { productId_branchId: { productId: dto.productId, branchId: dto.branchId } },
+        data: { reorderLevel: dto.reorderLevel },
+      });
+      await reconcileLowStock(tx, dto.productId, dto.branchId,
+        inventory.quantityOnHand - inventory.quantityReserved, inventory.reorderLevel);
+      return inventory;
+    });
   }
   async lowStock(q: InventoryQueryDto, actor: InventoryActor) {
     const branchId = this.scopedBranch(actor, q.branchId);

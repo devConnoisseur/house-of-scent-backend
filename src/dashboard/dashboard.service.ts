@@ -14,7 +14,7 @@ export class DashboardService {
     const [products, categories, stockRows, pending, fulfilled, payments, recentOrders] = await Promise.all([
       this.prisma.product.count({ where: { isActive: true } }),
       this.prisma.productCategory.count({ where: { isActive: true } }),
-      this.prisma.inventory.findMany({ where: inventoryWhere, include: { product: { select: { costPrice: true, isActive: true } }, branch: { select: { name: true } } } }),
+      this.prisma.inventory.findMany({ where: inventoryWhere, include: { product: { select: { id: true, name: true, sku: true, costPrice: true, isActive: true } }, branch: { select: { name: true } } } }),
       this.prisma.order.count({ where: { ...orderWhere, status: OrderStatus.PENDING_PAYMENT } }),
       this.prisma.order.count({ where: { ...orderWhere, status: { in: [OrderStatus.PAID, OrderStatus.PROCESSING, OrderStatus.DISPATCHED, OrderStatus.DELIVERED] } } }),
       this.prisma.payment.aggregate({ where: { status: PaymentStatus.CONFIRMED, order: orderWhere }, _sum: { amount: true } }),
@@ -29,7 +29,7 @@ export class DashboardService {
       inventory: { stockUnits, stockValueAtCost: Number(stockValueAtCost.toFixed(2)), lowStockItems: low.length },
       orders: { pendingPayment: pending, paidOrFulfilled: fulfilled },
       sales: { confirmedPayments: Number(payments._sum.amount ?? 0) },
-      lowStock: low.slice(0, 10).map(r => ({ branch: r.branch.name, available: r.quantityOnHand - r.quantityReserved, reorderLevel: r.reorderLevel })),
+      lowStock: low.slice(0, 10).map(r => ({ productId: r.product.id, name: r.product.name, sku: r.product.sku, branch: r.branch.name, available: r.quantityOnHand - r.quantityReserved, reorderLevel: r.reorderLevel })),
       recentOrders,
       generatedAt: new Date().toISOString(),
     };
