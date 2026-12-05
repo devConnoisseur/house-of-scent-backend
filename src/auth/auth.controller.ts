@@ -3,13 +3,9 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
-import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { JwtAuthGuard, AdminJwtPayload } from './guards/jwt-auth.guard';
 
-type AuthenticatedRequest = Request & {
-  user: { sub: string; email: string; role: UserRole };
-};
-
-import { UserRole } from '@prisma/client';
+type AuthenticatedRequest = Request & { user: AdminJwtPayload };
 
 @ApiTags('Admin authentication')
 @Controller('admin/auth')

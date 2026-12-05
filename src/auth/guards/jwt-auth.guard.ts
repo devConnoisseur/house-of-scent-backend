@@ -27,14 +27,16 @@ export class JwtAuthGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<RequestWithUser>();
     const authorization = request.headers.authorization;
-    const [scheme, token] = authorization?.split(' ') ?? [];
+    const match = authorization?.match(/^Bearer\s+(\S+)$/i);
 
-    if (scheme !== 'Bearer' || !token) {
+    if (!match) {
       throw new UnauthorizedException('Bearer token is required');
     }
 
     try {
-      const payload = await this.jwt.verifyAsync<AdminJwtPayload>(token);
+      const payload = await this.jwt.verifyAsync<AdminJwtPayload>(match[1]);
+      if (!payload?.sub) throw new UnauthorizedException('Invalid access token');
+
       const user = await this.prisma.user.findUnique({
         where: { id: payload.sub },
         select: {
@@ -50,7 +52,7 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException('Admin account is unavailable');
       }
 
-      // Use current database permissions, not potentially stale JWT role claims.
+      // Resolve current role and branch from the database, not stale JWT claims.
       request.user = {
         sub: user.id,
         email: user.email,

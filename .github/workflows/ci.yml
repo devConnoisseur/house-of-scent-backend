@@ -1,0 +1,38 @@
+name: Backend CI
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: hos
+          POSTGRES_PASSWORD: hos_ci_password
+          POSTGRES_DB: house_of_scent
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hos -d house_of_scent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://hos:hos_ci_password@localhost:5432/house_of_scent?schema=public
+      JWT_SECRET: ci-only-secret-with-more-than-32-characters
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install
+      - run: npm run prisma:generate
+      - run: npm run prisma:validate
+      - run: npm test -- --runInBand
+      - run: npm run build
