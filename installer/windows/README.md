@@ -30,7 +30,7 @@ The app image contains compiled JavaScript, Prisma runtime files and browser ass
 - Start menu: Stop House of Scent.
 - Start menu: Create a database backup.
 - Automatic compressed PostgreSQL backups are written to %ProgramData%\HouseOfScent\backups daily and retained for 30 days.
-- Other computers on the same private network open http://SHOP-PC-IP:3000. Do not expose the app to the public internet or forward the port on the router.
+- Other computers on the same private network open http://SHOP-PC-IP:SHOP_PORT (use the port selected during setup; default 3000). Set the Windows network profile to Private. Do not expose the app to the public internet or forward the port on the router.
 - Keep Docker Desktop configured to start with Windows. Containers use restart: unless-stopped.
 
 ## Manual offline licensing
