@@ -101,7 +101,6 @@ export class ReportsService {
       }}),
       this.prisma.order.count({ where: {
         channel: OrderChannel.IN_STORE, status: OrderStatus.PENDING_PAYMENT,
-        ...(hasGlobalScope ? {} : { branchId: actor.branchId! }),
         createdAt: { gte:r.from, lt:r.toExclusive },
       }}),
     ]);
