@@ -116,6 +116,9 @@ try {
   if (-not (Get-NetFirewallRule -DisplayName "House of Scent - Private LAN" -ErrorAction SilentlyContinue)) {
     New-NetFirewallRule -DisplayName "House of Scent - Private LAN" -Direction Inbound -Action Allow -Protocol TCP -LocalPort $port -Profile Private | Out-Null
   }
+  if (-not (Get-NetFirewallRule -DisplayName "House of Scent - Block Public" -ErrorAction SilentlyContinue)) {
+    New-NetFirewallRule -DisplayName "House of Scent - Block Public" -Direction Inbound -Action Block -Protocol TCP -LocalPort $port -Profile Public | Out-Null
+  }
 } catch {
   Write-Warning "Windows Firewall rule could not be created automatically. Allow TCP $port on the Private network profile only."
 }
