@@ -472,7 +472,8 @@ function productDialog(product, categories) {
   showDialog(product ? "Edit product" : "Add product",
     "Each size or variant should have its own SKU and stock quantity.",
     field("name", "Product name", "text", p.name || "", "required") +
-    field("sku", "Unique SKU", "text", p.sku || "", "required") +
+    (product ? field("sku", "SKU (automatically assigned)", "text", p.sku || "", "readonly") :
+      '<div class="field wide"><span>SKU</span><p class="hint">Generated automatically when you save this product. No code to enter.</p></div>') +
     selectField("type", "Product type", ["PERFUME","DIFFUSER","BODY_SPRAY","HOME_FRAGRANCE","OTHER"].map(x=>({value:x,label:x.replaceAll("_"," ")})),p.type || "PERFUME") +
     selectField("categoryId","Category",[{value:"",label:"No category"},...categories.filter(c=>c.isActive).map(c=>({value:c.id,label:c.name}))],p.categoryId||"") +
     field("brand","Brand","text",p.brand||"") +
@@ -483,7 +484,8 @@ function productDialog(product, categories) {
     '<label class="field wide">Description<textarea name="description" maxlength="2000">' + h(p.description||"") + '</textarea></label>',
     async data => {
       const dto={
-        sku:data.sku.trim(),name:data.name.trim(),type:data.type,
+        ...(product ? {} : {}),
+        name:data.name.trim(),type:data.type,
         categoryId:data.categoryId||undefined,
         brand:data.brand?.trim()||undefined,sizeMl:data.sizeMl?Number(data.sizeMl):undefined,
         barcode:data.barcode?.trim()||undefined,
@@ -491,10 +493,10 @@ function productDialog(product, categories) {
         sellingPrice:Number(data.sellingPrice),
         description:data.description?.trim()||undefined,
       };
-      await api(product?"/admin/products/"+encodeURIComponent(product.id):"/admin/products",{
+      const saved=await api(product?"/admin/products/"+encodeURIComponent(product.id):"/admin/products",{
         method:product?"PATCH":"POST",body:json(dto),
       });
-      toast(product?"Product updated":"Product created");
+      toast(product?"Product updated":"Product created · SKU "+saved.sku);
       await allProducts();await renderProducts();
     },product?"Update product":"Create product");
 }
