@@ -24,6 +24,7 @@
     "admin:bootstrap-owner": "node scripts/bootstrap-owner.js",
     "license:keys": "ts-node -r tsconfig-paths/register scripts/generate-license-keys.ts",
     "license:issue": "ts-node -r tsconfig-paths/register scripts/issue-license.ts",
+    "license:customers": "ts-node -r tsconfig-paths/register scripts/list-licenses.ts",
     "prisma:validate": "prisma validate",
     "check": "npm run prisma:generate && npm run prisma:validate && npm test -- --runInBand && npm run build"
   },
