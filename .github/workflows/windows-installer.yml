@@ -60,7 +60,9 @@ jobs:
             $errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$tokens, [ref]$errors) | Out-Null
             if ($errors.Count -gt 0) {
-              $errors | ForEach-Object { Write-Error $_.Message }
+              foreach ($parseError in $errors) {
+                Write-Host ("{0}:{1}: {2} [{3}]" -f $file, $parseError.Extent.StartLineNumber, $parseError.Message, $parseError.Extent.Text)
+              }
               throw "PowerShell syntax validation failed: $file"
             }
           }
