@@ -1,50 +1,70 @@
-# House of Scent Backend
+# House of Scent — Offline-capable shop inventory and sales
 
-Admin inventory and operations API.
+An internal, local-network retail application: all four shop laptops use a browser to connect to one shop PC hosting **NestJS + PostgreSQL**. Internet is not required for normal cash sales, manually verified transfer receipts, stock alerts and reports.
 
-## Scope
-Staff authentication and roles, branches, product categories and products, branch-level inventory, stock-in/out and adjustments, immutable stock movement history, low-stock alerts, incoming-order visibility and dashboard summary. Customer accounts, public checkout, POS sale creation, payment processing and receipt printing remain out of scope.
+Customer storefront, public checkout and payment-gateway integration are deliberately out of scope.
 
-## Stack
-NestJS 11, TypeScript, PostgreSQL 16, Prisma 6, JWT, bcryptjs, Swagger, Jest.
+## Available features
 
-## Roles
-- OWNER: all branches, users, catalog, inventory and dashboard.
-- ADMIN: all branches and inventory; can manage manager/staff but not other admins.
-- MANAGER: assigned branch; can manage catalog and inventory, view branch staff/orders.
-- STAFF: assigned branch; can view catalog/inventory/orders and record stock-in/out.
-Managers and staff must have a branch. Owner is created only by the one-time bootstrap script. The JWT guard reads current active state, role and branch from the database on each request.
+- **Staff accounts:** OWNER, ADMIN, MANAGER and STAFF roles. One-time owner bootstrap.
+- **Catalogue:** perfume, diffuser, body spray and other products; size variants get their own SKUs; categories, prices and product images.
+- **Inventory:** stock-in, stock-out and manual adjustments; separate branch balances; reserved stock; every movement attributed to a staff account.
+- **Sales:** every cashier can create a pending order, enter quantity (including 12, 30 or 40), offer a one-off unit price, apply a fixed discount and record the reason. Catalogue price remains unchanged.
+- **Order lifecycle:** creating an unpaid shop order reserves stock. Marking it PAID after verifying the payment removes reserved units from on-hand exactly once. Cancelling an unpaid order releases reservations.
+- **Receipts:** unique number, cashier, timestamp, item quantities and prices, discounts, payment method, logo, address, city and phone. The logo and contact info are editable in Business settings. Paid receipts retain the branding snapshot from payment time.
+- **Printing:** receipt launches the browser's native print dialog with an 80mm thermal layout. Choose your installed USB or network printer. Automatic silent printing depends on explicit browser/kiosk and printer configuration; not performed by the API.
+- **Stock alerts:** persistent alerts created when available stock reaches/breaches its reorder level. Owner/admin see all branches; each cashier sees their branch. Browser polls the LAN server every 15 seconds; alerts resolve after restocking or cancellation.
+- **Reports:** daily, weekly and monthly confirmed sales (Africa/Lagos dates), discounts, quantities, payment-method and cashier breakdowns, top products. Print or download CSV.
+- **Owner visibility:** cashier attribution, discount reasons, stock movements and sales summaries.
 
-## Local setup
-1. Node.js 22+ and npm install.
-2. Copy .env.example to .env and set a unique JWT_SECRET of at least 32 characters.
-3. docker compose up -d postgres.
-4. npm run prisma:generate
-5. npm run prisma:migrate -- --name init (development) or npm run prisma:deploy (after migrations exist).
-6. Set BOOTSTRAP_OWNER_NAME, BOOTSTRAP_OWNER_EMAIL and BOOTSTRAP_OWNER_PASSWORD in .env; run npm run admin:bootstrap-owner.
-7. npm run start:dev
-Swagger is at http://localhost:3000/docs.
+### Important limits
 
-## Admin endpoints
-All require Bearer JWT except login.
-- POST /api/v1/admin/auth/login; GET /api/v1/admin/auth/me
-- GET/POST /api/v1/admin/branches; PATCH /api/v1/admin/branches/:id
-- GET/POST /api/v1/admin/categories; PATCH /api/v1/admin/categories/:id
-- GET/POST /api/v1/admin/products; GET/PATCH /api/v1/admin/products/:id
-- GET /api/v1/admin/inventory
-- POST /api/v1/admin/inventory/stock-in
-- POST /api/v1/admin/inventory/stock-out
-- POST /api/v1/admin/inventory/adjustments
-- POST /api/v1/admin/inventory/reorder-level
-- GET /api/v1/admin/inventory/low-stock
-- GET /api/v1/admin/inventory/movements
-- GET /api/v1/admin/orders
-- GET /api/v1/admin/dashboard/summary
-- POST/GET /api/v1/admin/users; PATCH /api/v1/admin/users/:id
-- GET /api/v1/health/live; GET /api/v1/health/ready
+Bank transfers are marked paid only after a staff member has manually verified receipt of funds. Internet-free operation **does not** independently verify transfers or authorise card payments. No refunds, credit terms, unattended direct printer spooler or complete login audit yet. No public internet exposure is recommended.
 
-## Inventory invariants
-Inventory is unique per product and branch. Available = on-hand - reserved. Stock changes lock the inventory row in a database transaction, reject negative or below-reserved stock, and append a movement snapshot atomically. Movement history has no edit/delete API. Low stock uses available quantity <= reorder level. Product cost is optional; stock valuation counts recorded cost prices only. Dashboard sales sum confirmed payment records already linked to orders; this API does not confirm payments or create sales.
+## Run the entire shop system on one PC (Docker Desktop)
 
-## Deployment
-Use managed PostgreSQL, set DATABASE_URL, JWT_SECRET, PORT, NODE_ENV=production and restrictive CORS_ORIGINS. Release commands: npm ci, npm run prisma:deploy, npm run build; start with npm run start:prod. Health check: /api/v1/health/ready. Bootstrap owner via a secure one-off job; do not log or commit secrets. Configure automated database backups and application monitoring. This change does not provision cloud resources.
+1. Install Docker Desktop and Git on the **server computer** (or Docker Engine + Compose on Linux).
+2. Clone the inventory branch, or use it after merging:
+   `git clone https://github.com/devConnoisseur/house-of-scent-backend.git`
+   `cd house-of-scent-backend`
+   `git switch feat/inventory-mvp-20261205`
+3. Copy `.env.example` to `.env`. Set different, strong values for `POSTGRES_PASSWORD` and `JWT_SECRET` (at least 32 random characters). Configure `BOOTSTRAP_OWNER_NAME`, `BOOTSTRAP_OWNER_EMAIL`, `BOOTSTRAP_OWNER_PASSWORD` for the first owner.
+4. Start with `docker compose up -d --build`. The application runs migrations on startup.
+5. Create the one-time owner: `docker compose exec app npm run admin:bootstrap-owner`.
+6. Open `http://localhost:3000` in a browser. Swagger is `http://localhost:3000/docs`.
+7. Owner creates the shop branch, staff users, products and initial stock.
+8. **Owner must replace the demonstration logo, address and phone** under Business settings before printing real customer receipts.
+
+On the other three laptops (same Wi-Fi), open `http://SERVER_LAN_IP:3000`. They need only a browser, not Git, source code, Docker or a database. Give the server a DHCP reservation/static LAN address, leave it powered on, allow inbound TCP 3000 **only on the private LAN**, and do not forward the port through the router. Keep PostgreSQL bound to 127.0.0.1 on the shop server.
+
+Do not use a personal laptop that may sleep or leave the building as the always-on server. A dedicated PC and UPS are recommended.
+
+## Routine backups
+
+Backup to a local folder: `bash scripts/backup-shop.sh` (macOS/Linux). On Windows, run the same `docker compose exec -T postgres pg_dump` command through a scheduled PowerShell script or WSL. Configure the OS scheduler to run daily; the script is not automatically scheduled by installing the app. Make encrypted offsite/USB copies periodically. **Test restoring backups to a separate, empty database** before relying on them. Never overwrite live data with a restore.
+
+## Development
+
+Node.js 22+, PostgreSQL 16. `npm install`, `npm run prisma:generate`, `npm run prisma:deploy`, `npm run start:dev`. Or use Docker Compose as above.
+
+`npm run check` validates Prisma, runs tests and builds. CI additionally runs both Prisma migrations and a PostgreSQL integration test covering cashier discounts, order reservation, payment idempotence, receipt snapshots, low stock alerts, cancellation and reports.
+
+## Key private endpoints
+
+All are under `/api/v1` and require staff login (except `/admin/auth/login`).
+
+- `POST /admin/auth/login`; `GET /admin/auth/me`
+- `GET/POST/PATCH /admin/products`; `GET/POST/PATCH /admin/categories`; `GET/POST/PATCH /admin/branches`
+- `GET/POST/PATCH /admin/users`
+- `GET /admin/inventory`; `POST /admin/inventory/stock-in`, `/stock-out`, `/adjustments`, `/reorder-level`; `GET /admin/inventory/movements`
+- `POST /admin/orders`, `GET /admin/orders`, `GET /admin/orders/:id`, `POST /admin/orders/:id/mark-paid`, `POST /admin/orders/:id/cancel`, `GET /admin/orders/:id/receipt`
+- `GET /admin/alerts?history=true`; `GET /admin/reports/sales?period=daily|weekly|monthly&date=YYYY-MM-DD`
+- `GET/PATCH /admin/settings`; `GET /admin/dashboard/summary`
+
+## Receipt printer setup
+
+Install the manufacturer's thermal printer driver on each cashier laptop that will print. Connect by USB to that laptop, or configure a LAN-connected thermal printer on the same shop network. When the cashier marks an order paid, a print-ready receipt opens and the browser print dialog is triggered. Paid orders can be reprinted from the Paid tab. Select an 80mm paper profile and appropriate margins. The shop logo uses an editable placeholder until replaced in Business settings.
+
+## Production and safety
+
+The branch is intentionally configured for a private LAN. Do not expose it directly to the public internet. For external access later, use HTTPS, real payment verification, backups and hardening. Never commit .env or passwords. Windows Firewall should allow inbound TCP 3000 on the Private profile and block it on Public.
