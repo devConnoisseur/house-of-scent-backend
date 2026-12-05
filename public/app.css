@@ -114,3 +114,36 @@
   .owner-inventory-summary > div:last-child { grid-column: 1 / -1; }
   .stat strong { font-size: clamp(18px, 5vw, 25px); }
 }
+
+/* Cashier-only daily sales snapshot */
+.cashier-daily-total {
+  margin: 14px 0;
+  padding: 18px;
+  border-radius: 12px;
+  background: #f1f7ef;
+}
+.cashier-daily-total small { display: block; color: var(--muted); font-size: 12px; }
+.cashier-daily-total strong {
+  display: block;
+  margin-top: 4px;
+  font-size: clamp(25px, 4vw, 34px);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.cashier-daily-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.cashier-daily-grid > div {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+}
+.cashier-daily-grid small { display: block; color: var(--muted); font-size: 11px; }
+.cashier-daily-grid strong { display: block; margin-top: 3px; font-size: 18px; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .cashier-daily-grid { grid-template-columns: 1fr 1fr; }
+}
