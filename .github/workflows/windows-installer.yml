@@ -5,6 +5,10 @@ on:
       - feat/manual-offline-licensing-and-windows-installer-20261205
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
