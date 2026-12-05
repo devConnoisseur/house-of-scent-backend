@@ -38,3 +38,4 @@ jobs:
       - run: npm test -- --runInBand
       - run: npm run build
       - run: RUN_DB_INTEGRATION=1 npx jest --runInBand --testPathPattern=shop-flow.integration.spec.ts
+      - run: POSTGRES_PASSWORD=ci-only-db-password docker compose config --quiet

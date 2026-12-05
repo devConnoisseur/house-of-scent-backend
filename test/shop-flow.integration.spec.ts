@@ -74,7 +74,7 @@ databaseSuite('House of Scent local shop sales flow (PostgreSQL)', () => {
     expect(afterPayment.quantityOnHand).toBe(38);
     expect(afterPayment.quantityReserved).toBe(0);
     const paidAgain = await orders.confirmPayment(created.id, { method: PaymentMethod.CASH }, staff());
-    expect(paidAgain.alreadyPaid).toBe(true);
+    expect('alreadyPaid' in paidAgain && paidAgain.alreadyPaid).toBe(true);
     expect(await prisma.payment.count({ where: { orderId: created.id } })).toBe(1);
     expect(await prisma.stockMovement.count({ where: { referenceId: created.id, type: 'SALE' } })).toBe(1);
 
