@@ -147,3 +147,5 @@
 @media (max-width: 520px) {
   .cashier-daily-grid { grid-template-columns: 1fr 1fr; }
 }
+
+[hidden] { display: none !important; }
