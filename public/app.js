@@ -335,7 +335,7 @@ async function renderOwnerOverview() {
             '<div><small>Categories</small><strong>' + h(dashboard.products.categories) + '</strong></div>' +
           '</div>' + lowRows + '</section>' +
         '<section class="panel pad"><div class="section-title"><h2>Recent orders</h2><button class="btn ghost small-btn" data-action="show-orders">All orders →</button></div>' +
-          '<div class="scroll owner-table"><table><thead><tr><th>Order</th><th>Branch</th><th>Cashier</th><th>Status</th><th>Total</th></tr></thead><tbody>' +
+          '<div class="scroll owner-table owner-recent-orders-scroll"><table><thead><tr><th>Order</th><th>Branch</th><th>Cashier</th><th>Status</th><th>Total</th></tr></thead><tbody>' +
           orderRows + '</tbody></table></div></section>' +
       '</div>' +
     '</div>';
@@ -501,24 +501,24 @@ async function renderOrders() {
       '</td><td><div class="table-actions">' + actions + '</div></td></tr>';
   }).join("") : empty("No " + state.orderStatus.toLowerCase().replaceAll("_", " ") + " orders yet.", owner ? 8 : 7);
 
-  $("#main").innerHTML = pageHeader(
+  $("#main").innerHTML = '<div class="bounded-list-page">' + pageHeader(
     "Orders",
     owner ? "Review orders across all branches, including outstanding payments and the cashier responsible." :
       "Track your orders and customer payments.",
     owner ? "" : button("new-order", "New sale", "primary")
   ) +
-    '<div class="panel"><div class="toolbar"><button type="button" class="btn ' +
+    '<div class="panel bounded-list-panel"><div class="toolbar"><button type="button" class="btn ' +
     (state.orderStatus === "PENDING_PAYMENT" ? "primary" : "outline") +
     '" data-status="PENDING_PAYMENT">Pending payment</button><button type="button" class="btn ' +
     (state.orderStatus === "PAID" ? "primary" : "outline") +
     '" data-status="PAID">Paid</button><button type="button" class="btn ' +
     (state.orderStatus === "CANCELLED" ? "primary" : "outline") +
     '" data-status="CANCELLED">Cancelled</button><span class="muted small">' +
-    response.pagination.total + ' orders</span></div><div class="scroll"><table><thead><tr><th>Order</th>' +
+    response.pagination.total + ' orders</span></div><div class="scroll bounded-list-scroll orders-scroll"><table><thead><tr><th>Order</th>' +
     branchHeader + '<th>Customer</th><th>Items</th><th>Total</th><th>Cashier</th><th>Status</th><th>Actions</th></tr></thead><tbody>' +
-    rows + '</tbody></table></div></div>';
+    rows + '</tbody></table></div></div></div>';
 
-  $$("[data-status]").forEach(b => b.onclick = () => { state.orderStatus = b.dataset.status; renderOrders(); });
+  $("[data-status]").forEach(b => b.onclick = () => { state.orderStatus = b.dataset.status; renderOrders(); });
   const newOrder = $("#main [data-action=new-order]");
   if (newOrder) newOrder.onclick = () => navigate("checkout");
   $$("[data-action=pay]").forEach(b => b.onclick = () => payOrder(b.dataset.id));
@@ -620,12 +620,12 @@ async function renderProducts() {
     money(p.sellingPrice) + '</td><td>' + statusBadge(p.isActive ? "ACTIVE" : "ARCHIVED") +
     '</td><td>' + (allowedEdit() ? button("edit-product", "Edit", "outline", 'data-id="'+h(p.id)+'"') : "") +
     '</td></tr>').join("");
-  $("#main").innerHTML = pageHeader("Products", "Central catalogue for fragrances and shop inventory.",
+  $("#main").innerHTML = '<div class="bounded-list-page">' + pageHeader("Products", "Central catalogue for fragrances and shop inventory.",
     allowedEdit() ? button("add-category", "New category") + button("add-product", "Add product", "primary") : "") +
-    '<div class="panel"><div class="toolbar"><input id="product-search" type="search" placeholder="Filter name or SKU…" aria-label="Filter products">' +
+    '<div class="panel bounded-list-panel"><div class="toolbar"><input id="product-search" type="search" placeholder="Filter name or SKU…" aria-label="Filter products">' +
     '<span class="muted small">' + products.length + ' active products · ' + categories.length + ' categories</span></div>' +
-    '<div class="scroll"><table><thead><tr><th>Product</th><th>SKU</th><th>Category</th><th>Cost</th><th>Selling price</th><th>Status</th><th>Action</th></tr></thead>' +
-    '<tbody id="product-list">' + (items || empty("No products added yet.",7)) + '</tbody></table></div></div>';
+    '<div class="scroll bounded-list-scroll products-scroll"><table><thead><tr><th>Product</th><th>SKU</th><th>Category</th><th>Cost</th><th>Selling price</th><th>Status</th><th>Action</th></tr></thead>' +
+    '<tbody id="product-list">' + (items || empty("No products added yet.",7)) + '</tbody></table></div></div></div>';
   $("#product-search").oninput = () => {
     const q = $("#product-search").value.trim().toLowerCase();
     $$("#product-list tr").forEach(tr => tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none");
@@ -688,11 +688,11 @@ async function loadInventory() {
 }
 async function renderInventory() {
   const rows=await loadInventory();
-  $("#main").innerHTML = pageHeader("Inventory", "Track bottles by branch, record deliveries and adjust quantities.",
+  $("#main").innerHTML = '<div class="bounded-list-page">' + pageHeader("Inventory", "Track bottles by branch, record deliveries and adjust quantities.",
     button("stock-in", "Stock in", "primary") + button("stock-out","Stock out") +
     (allowedEdit()?button("adjust", "Adjustment"):"")) +
-    '<div class="panel"><div class="toolbar"><input id="inventory-search" type="search" placeholder="Filter product or branch…">' +
-    '<span class="muted small">Available = on hand − reserved</span></div><div class="scroll"><table><thead><tr>' +
+    '<div class="panel bounded-list-panel"><div class="toolbar"><input id="inventory-search" type="search" placeholder="Filter product or branch…">' +
+    '<span class="muted small">Available = on hand − reserved</span></div><div class="scroll bounded-list-scroll inventory-scroll"><table><thead><tr>' +
     '<th>Product</th><th>Branch</th><th>On hand</th><th>Reserved</th><th>Available</th><th>Reorder at</th><th>Status</th><th>Action</th></tr></thead><tbody id="inventory-list">' +
     (rows.length ? rows.map(r => '<tr><td><strong>' + h(r.product.name) + '</strong><small>' + h(r.product.sku) +
     '</small></td><td>' + h(r.branch.name) + '</td><td>' + h(r.quantityOnHand) + '</td><td>' + h(r.quantityReserved) +
@@ -700,7 +700,7 @@ async function renderInventory() {
     '</td><td>' + statusBadge(r.quantityAvailable<=r.reorderLevel?"LOW":"HEALTHY") + '</td><td>' +
     (allowedEdit()?button("threshold","Set threshold","outline",'data-product="'+h(r.productId)+'" data-branch="'+h(r.branchId)+'" data-reorder="'+h(r.reorderLevel)+'"'):"") +
     '</td></tr>').join("") : empty("No stock recorded yet. Add a product and receive its first delivery.",8)) +
-    '</tbody></table></div></div>';
+    '</tbody></table></div></div></div>';
   $("#main [data-action=stock-in]").onclick = () => stockDialog("stock-in");
   $("#main [data-action=stock-out]").onclick = () => stockDialog("stock-out");
   if (allowedEdit()) $("#main [data-action=adjust]").onclick = () => stockDialog("adjustments");
@@ -904,18 +904,18 @@ if(state.token)boot();
 async function renderActivity(){
   const res=await api("/admin/inventory/movements?limit=100");
   const history=res.data;
-  $("#main").innerHTML=pageHeader("Activity log",
+  $("#main").innerHTML='<div class="bounded-list-page">'+pageHeader("Activity log",
     "Every stock movement is attributed to a staff member, with a time, quantity and reason.",
     button("refresh-activity","Refresh","outline"))+
-    '<div class="panel"><div class="toolbar"><input id="activity-search" type="search" placeholder="Search cashier, product or movement...">' +
+    '<div class="panel bounded-list-panel"><div class="toolbar"><input id="activity-search" type="search" placeholder="Search cashier, product or movement...">' +
     '<span class="muted small">Showing '+history.length+' of '+res.pagination.total+' movements</span></div>'+
-    '<div class="scroll"><table><thead><tr><th>Time</th><th>Performed by</th><th>Product</th><th>Location</th><th>Action</th><th>Change</th><th>Balance after</th><th>Note</th></tr></thead><tbody id="activity-table">'+
+    '<div class="scroll bounded-list-scroll activity-scroll"><table><thead><tr><th>Time</th><th>Performed by</th><th>Product</th><th>Location</th><th>Action</th><th>Change</th><th>Balance after</th><th>Note</th></tr></thead><tbody id="activity-table">'+
     (history.length?history.map(x=>'<tr><td class="nowrap">'+dateTime(x.createdAt)+'</td><td>'+
       h(x.createdBy?.name||"System")+'</td><td><strong>'+h(x.product.name)+'</strong><small>'+h(x.product.sku)+
       '</small></td><td>'+h(x.branch.name)+'</td><td>'+statusBadge(x.type)+'</td><td>'+
       (x.quantityChange>0?"+":"")+h(x.quantityChange)+'<small>Reserved '+(x.quantityReservedChange>0?"+":"")+h(x.quantityReservedChange)+
       '</small></td><td>'+h(x.quantityOnHandAfter)+'</td><td>'+h(x.note||"—")+'</td></tr>').join("") :
-      empty("No recorded stock changes yet.",8))+'</tbody></table></div></div>';
+      empty("No recorded stock changes yet.",8))+'</tbody></table></div></div></div>';
   $("#activity-search").oninput=()=>{
     const q=$("#activity-search").value.toLowerCase();
     $$("#activity-table tr").forEach(r=>r.style.display=r.textContent.toLowerCase().includes(q)?"":"none");

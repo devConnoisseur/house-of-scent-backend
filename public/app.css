@@ -149,3 +149,77 @@
 }
 
 [hidden] { display: none !important; }
+
+
+/* Bounded list pages: keep the page chrome still and scroll only the data area. */
+.bounded-list-page {
+  height: calc(100dvh - 145px);
+  min-height: 280px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.bounded-list-page > .page-header {
+  flex: 0 0 auto;
+}
+.bounded-list-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.bounded-list-panel > .toolbar {
+  flex: 0 0 auto;
+}
+.bounded-list-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.bounded-list-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #fff;
+}
+
+/* The Owner dashboard stays as-is; only its Recent Orders table scrolls. */
+.owner-recent-orders-scroll {
+  max-height: 290px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.owner-recent-orders-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #fff;
+}
+
+/* Bounded list pages should fit the usable viewport on both desktop and mobile. */
+.main:has(.bounded-list-page) {
+  min-height: 0;
+}
+@media (max-width: 780px) {
+  .bounded-list-page {
+    height: calc(100dvh - 161px);
+    min-height: 240px;
+  }
+  .bounded-list-panel > .toolbar {
+    gap: 8px;
+  }
+  .bounded-list-panel > .toolbar input {
+    min-width: 0;
+    flex: 1 1 180px;
+  }
+  .owner-recent-orders-scroll {
+    max-height: 260px;
+  }
+}
