@@ -110,6 +110,21 @@ describe('LicensingService', () => {
     expect((await service.getStatus()).status).toBe('EXPIRED');
   });
 
+  it('blocks protected operations after the grace period expires', async () => {
+    const initial = await service.getStatus();
+    const license = payload(initial.installationId);
+    license.expiresAt = new Date(now.getTime() + 1000).toISOString();
+    await service.activate(signedKey(license));
+
+    now = new Date(new Date(license.expiresAt).getTime() + 4 * 24 * 60 * 60 * 1000);
+    try {
+      await service.assertLicensed();
+      throw new Error('Expected expired license to block protected operations.');
+    } catch (error) {
+      expect(error).toHaveProperty('status', 402);
+    }
+  });
+
   it('returns the configured offline support contact with license status', async () => {
     const status = await service.getStatus();
     expect(status.supportContact).toEqual({
@@ -135,6 +150,7 @@ describe('LicensingService', () => {
     const activated = await service.activate(signedKey(renewal));
     expect(activated.status).toBe('ACTIVE');
     expect(activated.licenseId).toBe(renewal.licenseId);
+    await expect(service.assertLicensed()).resolves.toBeUndefined();
   });
 
   it('detects a system clock rollback after activation', async () => {
