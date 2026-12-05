@@ -17,17 +17,17 @@ export class OrdersController {
   constructor(private readonly orders: OrdersService) {}
   @Get() @Roles(UserRole.OWNER,UserRole.ADMIN,UserRole.MANAGER,UserRole.STAFF)
   list(@Query() q: OrdersQueryDto, @Req() req: AuthenticatedRequest) { return this.orders.list(q, actor(req)); }
-  @Post() @Roles(UserRole.OWNER,UserRole.ADMIN,UserRole.MANAGER,UserRole.STAFF)
+  @Post() @Roles(UserRole.ADMIN,UserRole.MANAGER,UserRole.STAFF)
   @ApiOperation({summary:'Create shop order, calculate quantity/discount and reserve stock'})
   create(@Body() dto: CreateOrderDto, @Req() req: AuthenticatedRequest) { return this.orders.create(dto, actor(req)); }
   @Get(':id') @Roles(UserRole.OWNER,UserRole.ADMIN,UserRole.MANAGER,UserRole.STAFF)
   get(@Param('id',ParseUUIDPipe) id:string,@Req() req:AuthenticatedRequest){return this.orders.get(id,actor(req));}
   @Get(':id/receipt') @Roles(UserRole.OWNER,UserRole.ADMIN,UserRole.MANAGER,UserRole.STAFF)
   receipt(@Param('id',ParseUUIDPipe) id:string,@Req() req:AuthenticatedRequest){return this.orders.receipt(id,actor(req));}
-  @Post(':id/mark-paid') @Roles(UserRole.OWNER,UserRole.ADMIN,UserRole.MANAGER,UserRole.STAFF)
+  @Post(':id/mark-paid') @Roles(UserRole.ADMIN,UserRole.MANAGER,UserRole.STAFF)
   @ApiOperation({summary:'Manually confirm shop payment, deduct reserved stock once, generate branded receipt'})
   paid(@Param('id',ParseUUIDPipe) id:string,@Body() dto:ConfirmPaymentDto,@Req() req:AuthenticatedRequest){return this.orders.confirmPayment(id,dto,actor(req));}
-  @Post(':id/cancel') @Roles(UserRole.OWNER,UserRole.ADMIN,UserRole.MANAGER,UserRole.STAFF)
+  @Post(':id/cancel') @Roles(UserRole.ADMIN,UserRole.MANAGER,UserRole.STAFF)
   @ApiOperation({summary:'Cancel unpaid shop order and release reserved stock'})
   cancel(@Param('id',ParseUUIDPipe) id:string,@Body() dto:CancelOrderDto,@Req() req:AuthenticatedRequest){return this.orders.cancel(id,dto.reason,actor(req));}
 }

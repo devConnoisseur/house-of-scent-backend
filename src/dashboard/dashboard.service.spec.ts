@@ -30,39 +30,45 @@ describe('DashboardService', () => {
     })).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('returns a business-wide summary for the owner and includes branch and cashier on recent orders', async () => {
-    await service.summary({
+  it('returns business-wide sales and order data to the owner only', async () => {
+    const result = await service.summary({
       id: 'owner-1',
       role: UserRole.OWNER,
       branchId: null,
     });
 
-    expect(prisma.inventory.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: {} }),
-    );
-    expect(prisma.order.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {},
-        include: expect.objectContaining({
-          branch: { select: { id: true, name: true, code: true } },
-          createdBy: { select: { id: true, name: true } },
-        }),
-      }),
-    );
+    expect(prisma.inventory.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {} }));
+    expect(prisma.order.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {} }));
+    expect(result.sales).toEqual({ confirmedPayments: 0 });
+    expect(result.orders).toHaveProperty('paidOrFulfilled', 0);
   });
 
-  it('scopes manager summaries to the assigned branch', async () => {
-    await service.summary({
+  it('scopes cashier dashboard orders and pending counts to that cashier', async () => {
+    const result = await service.summary({
+      id: 'cashier-1',
+      role: UserRole.STAFF,
+      branchId: 'branch-1',
+    });
+
+    expect(prisma.order.count).toHaveBeenCalledWith({
+      where: { branchId: 'branch-1', createdById: 'cashier-1', status: 'PENDING_PAYMENT' },
+    });
+    expect(prisma.order.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { branchId: 'branch-1', createdById: 'cashier-1' },
+    }));
+    expect(result).not.toHaveProperty('sales');
+    expect(result.orders).not.toHaveProperty('paidOrFulfilled');
+  });
+
+  it('keeps manager inventory and orders scoped to the assigned branch without sales evaluations', async () => {
+    const result = await service.summary({
       id: 'manager-1',
       role: UserRole.MANAGER,
       branchId: 'branch-1',
     });
 
-    expect(prisma.inventory.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { branchId: 'branch-1' } }),
-    );
-    expect(prisma.order.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { branchId: 'branch-1' } }),
-    );
+    expect(prisma.inventory.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { branchId: 'branch-1' } }));
+    expect(prisma.order.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { branchId: 'branch-1' } }));
+    expect(result).not.toHaveProperty('sales');
   });
 });

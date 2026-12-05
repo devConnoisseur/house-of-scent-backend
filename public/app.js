@@ -43,6 +43,13 @@ function logout() {
 }
 function allowedEdit() { return ["OWNER", "ADMIN", "MANAGER"].includes(state.user?.role); }
 function globalAdmin() { return ["OWNER", "ADMIN"].includes(state.user?.role); }
+function isOwner() { return state.user?.role === "OWNER"; }
+function applyRoleNavigation() {
+  const checkout = $('[data-page="checkout"]');
+  const reports = $('[data-page="reports"]');
+  if (checkout) checkout.hidden = isOwner();
+  if (reports) reports.hidden = !isOwner();
+}
 function pageHeader(title, description, actions = "") {
   return '<header class="page-header"><div><span class="eyebrow">HOUSE OF SCENT</span><h1>' + h(title) +
     '</h1><p>' + h(description) + '</p></div><div class="actions">' + actions + '</div></header>';
@@ -106,6 +113,7 @@ async function syncAlerts() {
 async function boot() {
   try {
     state.user = await api("/admin/auth/me");
+    applyRoleNavigation();
     const [branches, settings] = await Promise.all([api("/admin/branches"), api("/admin/settings")]);
     state.branches = branches.filter(b => b.isActive);
     state.settings = settings;
@@ -137,6 +145,14 @@ $("#logout").onclick = logout;
 $("#alert-trigger").onclick = () => navigate("alerts");
 $$("[data-page]").forEach(btn => btn.onclick = () => navigate(btn.dataset.page));
 async function navigate(page) {
+  if (page === "checkout" && isOwner()) {
+    toast("Owner accounts are read-only for sales.");
+    page = "overview";
+  }
+  if (page === "reports" && !isOwner()) {
+    toast("Sales reports are restricted to the owner.");
+    page = "overview";
+  }
   state.page = page;
   $("#crumb").textContent = titles[page] || page;
   $$("[data-page]").forEach(b => b.classList.toggle("active", b.dataset.page === page));
@@ -148,13 +164,13 @@ async function render() {
   main.innerHTML = '<div class="loading">Loading…</div>';
   try {
     switch (state.page) {
-      case "checkout": await renderCheckout(); break;
+      case "checkout": if (isOwner()) await renderOverview(); else await renderCheckout(); break;
       case "orders": await renderOrders(); break;
       case "products": await renderProducts(); break;
       case "inventory": await renderInventory(); break;
       case "activity": await renderActivity(); break;
       case "alerts": await renderAlerts(); break;
-      case "reports": await renderReports(); break;
+      case "reports": if (isOwner()) await renderReports(); else await renderOverview(); break;
       case "staff": await renderStaff(); break;
       case "branches": await renderBranches(); break;
       case "settings": await renderSettings(); break;
@@ -177,29 +193,49 @@ async function renderOverview() {
 }
 
 async function renderDefaultOverview() {
-
-  const [dashboard, pending] = await Promise.all([api("/admin/dashboard/summary"), api("/admin/orders?status=PENDING_PAYMENT&limit=1")]);
-  $("#pending-badge").textContent = pending.pagination.total || "";
+  const [dashboard, personalDaily] = await Promise.all([
+    api("/admin/dashboard/summary"),
+    state.user.role === "STAFF" ? api("/admin/reports/my-daily-sales") : Promise.resolve(null),
+  ]);
+  $("#pending-badge").textContent = dashboard.orders.pendingPayment || "";
   const low = state.alerts.slice(0, 6);
-  $("#main").innerHTML = pageHeader("Good day, " + state.user.name.split(" ")[0] + ".", "Your shop at a glance. Stock, pending payments and sales update here.",
-    button("new-sale", "New sale", "primary")) +
+  const operationsPanel = personalDaily
+    ? '<section class="panel pad"><div class="section-title"><h2>My sales today</h2><span class="badge">Resets at midnight WAT</span></div>' +
+      '<div class="cashier-daily-total"><small>Confirmed sales · ' + h(personalDaily.date) + '</small><strong>' +
+      money(personalDaily.totals.netSales) + '</strong></div>' +
+      '<div class="cashier-daily-grid">' +
+        '<div><small>Paid orders</small><strong>' + h(personalDaily.totals.paidOrders) + '</strong></div>' +
+        '<div><small>Units sold</small><strong>' + h(personalDaily.totals.unitsSold) + '</strong></div>' +
+        '<div><small>Discounts</small><strong>' + money(personalDaily.totals.discounts) + '</strong></div>' +
+        '<div><small>Outstanding pending orders</small><strong>' + h(personalDaily.totals.pendingOrders) + '</strong></div>' +
+      '</div><p class="hint">Sales are counted when payment is confirmed. Previous days remain in your order history.</p>' +
+      button("view-orders", "View my orders", "outline") + '</section>'
+    : '<section class="panel pad"><h2>Orders awaiting payment</h2>' +
+      '<div class="total-row"><span>Pending customer payments</span><strong>' + h(dashboard.orders.pendingPayment) + '</strong></div>' +
+      '<p class="hint">Review orders awaiting payment at your assigned shop.</p></section>';
+
+  $("#main").innerHTML = pageHeader(
+    "Good day, " + state.user.name.split(" ")[0] + ".",
+    state.user.role === "STAFF"
+      ? "Your shop at a glance, including your personal sales for today."
+      : "Your shop at a glance. Stock and pending payments update here.",
+    button("new-sale", "New sale", "primary")
+  ) +
     '<div class="stats-grid">' +
-    stat("Available product types", dashboard.products.active) +
-    stat("Units on hand", dashboard.inventory.stockUnits) +
-    stat("Low stock", dashboard.inventory.lowStockItems) +
-    stat("Stock valuation", money(dashboard.inventory.stockValueAtCost)) +
+      stat("Available product types", dashboard.products.active) +
+      stat("Units on hand", dashboard.inventory.stockUnits) +
+      stat("Low stock", dashboard.inventory.lowStockItems) +
+      stat("Stock valuation", money(dashboard.inventory.stockValueAtCost)) +
     '</div><div class="two-col"><section class="panel pad"><div class="section-title"><h2>Low-stock watchlist</h2><button class="btn ghost small-btn" data-action="show-alerts">All alerts →</button></div>' +
     (low.length ? low.map(a => '<div class="alert-item"><div><strong>' + h(a.product.name) + '</strong><small>' + h(a.branch.name) + ' · ' + h(a.product.sku) +
     '</small></div><strong>' + h(a.quantityAvailable) + ' left</strong></div>').join("") :
     '<div class="placeholder-message">All tracked inventory is above its reorder threshold.</div>') +
-    '</section><section class="panel pad"><h2>Orders and payments</h2>' +
-    '<div class="total-row"><span>Pending customer payments</span><strong>' + h(pending.pagination.total) + '</strong></div>' +
-    '<div class="total-row"><span>Recorded paid / fulfilled orders</span><strong>' + h(dashboard.orders.paidOrFulfilled) + '</strong></div>' +
-    '<div class="total-row"><span>Confirmed payments (all time)</span><strong>' + money(dashboard.sales.confirmedPayments) + '</strong></div>' +
-    '<p class="hint">Cash and manually verified bank transfers can be recorded without internet. Card terminal authorisation still depends on your terminal.</p></section></div>';
+    '</section>' + operationsPanel + '</div>';
+
   $("#main [data-action=new-sale]").onclick = () => navigate("checkout");
   $("#main [data-action=show-alerts]").onclick = () => navigate("alerts");
-
+  const viewOrders = $("#main [data-action=view-orders]");
+  if (viewOrders) viewOrders.onclick = () => navigate("orders");
 }
 
 async function renderOwnerOverview() {
@@ -264,8 +300,7 @@ async function renderOwnerOverview() {
 
   $("#main").innerHTML =
     '<div class="owner-overview">' +
-      pageHeader("Owner overview", "Business performance across all House of Scent locations.",
-        button("new-sale", "New sale", "primary")) +
+      pageHeader("Owner overview", "Business performance across all House of Scent locations.") +
       '<div class="stats-grid">' +
         metric("Today’s sales", money(daily.totals.netSales), daily.totals.paidOrders + " paid orders · Lagos time") +
         metric("Paid orders today", daily.totals.paidOrders, daily.totals.unitsSold + " units sold") +
@@ -294,7 +329,6 @@ async function renderOwnerOverview() {
       '</div>' +
     '</div>';
 
-  $("#main [data-action=new-sale]").onclick = () => navigate("checkout");
   $("#main [data-action=show-alerts]").onclick = () => navigate("alerts");
   $("#main [data-action=show-orders]").onclick = () => navigate("orders");
 }
@@ -332,6 +366,7 @@ function cartTotals() {
   return {base, lineDiscount, adjusted, extraDiscount, total:adjusted - extraDiscount};
 }
 async function renderCheckout() {
+  if (isOwner()) { toast("Owner accounts cannot create sales."); await renderOverview(); return; }
   if (!state.branches.length) {
     $("#main").innerHTML = pageHeader("New sale", "Create your first shop branch before taking orders.") +
       '<section class="panel pad"><p>No active shop branch is available. Ask the owner to create one.</p></section>';
@@ -432,32 +467,55 @@ async function renderCheckout() {
   totals();
 }
 async function renderOrders() {
+  const owner = isOwner();
   const response = await api("/admin/orders?limit=100&status=" + encodeURIComponent(state.orderStatus));
   const orders = response.data;
   $("#pending-badge").textContent = state.orderStatus === "PENDING_PAYMENT" ? response.pagination.total || "" : $("#pending-badge").textContent;
-  $("#main").innerHTML = pageHeader("Orders", "Unpaid orders reserve stock; paid orders have printable receipts.",
-    button("new-order","New sale","primary")) +
-    '<div class="panel"><div class="toolbar"><button type="button" class="btn ' + (state.orderStatus==="PENDING_PAYMENT"?"primary":"outline") + '" data-status="PENDING_PAYMENT">Pending payment</button>' +
-    '<button type="button" class="btn ' + (state.orderStatus==="PAID"?"primary":"outline") + '" data-status="PAID">Paid</button>' +
-    '<button type="button" class="btn ' + (state.orderStatus==="CANCELLED"?"primary":"outline") + '" data-status="CANCELLED">Cancelled</button>' +
-    '<span class="muted small">' + response.pagination.total + ' orders</span></div><div class="scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Cashier</th><th>Status</th><th>Actions</th></tr></thead><tbody>' +
-    (orders.length ? orders.map(o => '<tr><td><strong>' + h(o.orderNumber) + '</strong><small>' + dateTime(o.createdAt) + '</small></td><td>' +
-      h(o.customer?.fullName || "Walk-in") + '</td><td>' + h(o.items.reduce((s,i)=>s+i.quantity,0)) + ' units</td><td><strong>' +
-      money(o.total) + '</strong><small>' + (Number(o.discount) > 0 ? "Discount " + money(o.discount) : "Regular pricing") + '</small></td><td>' +
-      h(o.createdBy?.name || "Unknown") + '</td><td>' + statusBadge(o.status) + '</td><td><div class="table-actions">' +
-      (o.status==="PENDING_PAYMENT" ? button("pay","Mark paid","primary",'data-id="'+h(o.id)+'"') +
-        button("cancel-order","Cancel","outline",'data-id="'+h(o.id)+'"') :
-        o.receiptNumber ? button("print","Print receipt","outline",'data-id="'+h(o.id)+'"') : "") +
-      button("details","Details","outline",'data-id="'+h(o.id)+'"') +
-      '</div></td></tr>').join("") : empty("No " + state.orderStatus.toLowerCase().replaceAll("_"," ") + " orders yet.",7)) +
-    '</tbody></table></div></div>';
-  $$("[data-status]").forEach(b => b.onclick = () => {state.orderStatus = b.dataset.status;renderOrders();});
-  $("#main [data-action=new-order]").onclick = () => navigate("checkout");
+  const branchHeader = owner ? "<th>Branch</th>" : "";
+  const rows = orders.length ? orders.map(o => {
+    const branchCell = owner ? '<td>' + h(o.branch?.name || "—") + '</td>' : "";
+    const actions = owner
+      ? (o.receiptNumber ? button("print", "Print receipt", "outline", 'data-id="' + h(o.id) + '"') : "") +
+        button("details", "Details", "outline", 'data-id="' + h(o.id) + '"')
+      : (o.status === "PENDING_PAYMENT"
+          ? button("pay", "Mark paid", "primary", 'data-id="' + h(o.id) + '"') +
+            button("cancel-order", "Cancel", "outline", 'data-id="' + h(o.id) + '"')
+          : (o.receiptNumber ? button("print", "Print receipt", "outline", 'data-id="' + h(o.id) + '"') : "")) +
+        button("details", "Details", "outline", 'data-id="' + h(o.id) + '"');
+    return '<tr><td><strong>' + h(o.orderNumber) + '</strong><small>' + dateTime(o.createdAt) + '</small></td>' +
+      branchCell + '<td>' + h(o.customer?.fullName || "Walk-in") + '</td><td>' +
+      h(o.items.reduce((s, i) => s + i.quantity, 0)) + ' units</td><td><strong>' +
+      money(o.total) + '</strong><small>' + (Number(o.discount) > 0 ? "Discount " + money(o.discount) : "Regular pricing") +
+      '</small></td><td>' + h(o.createdBy?.name || "Unknown") + '</td><td>' + statusBadge(o.status) +
+      '</td><td><div class="table-actions">' + actions + '</div></td></tr>';
+  }).join("") : empty("No " + state.orderStatus.toLowerCase().replaceAll("_", " ") + " orders yet.", owner ? 8 : 7);
+
+  $("#main").innerHTML = pageHeader(
+    "Orders",
+    owner ? "Review orders across all branches, including outstanding payments and the cashier responsible." :
+      "Track your orders and customer payments.",
+    owner ? "" : button("new-order", "New sale", "primary")
+  ) +
+    '<div class="panel"><div class="toolbar"><button type="button" class="btn ' +
+    (state.orderStatus === "PENDING_PAYMENT" ? "primary" : "outline") +
+    '" data-status="PENDING_PAYMENT">Pending payment</button><button type="button" class="btn ' +
+    (state.orderStatus === "PAID" ? "primary" : "outline") +
+    '" data-status="PAID">Paid</button><button type="button" class="btn ' +
+    (state.orderStatus === "CANCELLED" ? "primary" : "outline") +
+    '" data-status="CANCELLED">Cancelled</button><span class="muted small">' +
+    response.pagination.total + ' orders</span></div><div class="scroll"><table><thead><tr><th>Order</th>' +
+    branchHeader + '<th>Customer</th><th>Items</th><th>Total</th><th>Cashier</th><th>Status</th><th>Actions</th></tr></thead><tbody>' +
+    rows + '</tbody></table></div></div>';
+
+  $$("[data-status]").forEach(b => b.onclick = () => { state.orderStatus = b.dataset.status; renderOrders(); });
+  const newOrder = $("#main [data-action=new-order]");
+  if (newOrder) newOrder.onclick = () => navigate("checkout");
   $$("[data-action=pay]").forEach(b => b.onclick = () => payOrder(b.dataset.id));
   $$("[data-action=cancel-order]").forEach(b => b.onclick = () => cancelOrder(b.dataset.id));
   $$("[data-action=print]").forEach(b => b.onclick = () => printOrder(b.dataset.id));
   $$("[data-action=details]").forEach(b => b.onclick = () => showOrderDetails(b.dataset.id));
 }
+
 function payOrder(id) {
   showDialog("Confirm customer payment",
     "Only confirm after receiving the full payment. This deducts reserved stock and produces a unique receipt.",
@@ -686,6 +744,7 @@ async function renderAlerts() {
   $("#main [data-action=refresh-alerts]").onclick=async()=>{await syncAlerts();renderAlerts();};
 }
 async function renderReports() {
+  if (!isOwner()) { toast("Sales reports are restricted to the owner."); await renderOverview(); return; }
   const period=state.reportPeriod, date=state.reportDate;
   const report=await api("/admin/reports/sales?period="+encodeURIComponent(period)+"&date="+encodeURIComponent(date));
   state.lastReport=report;
