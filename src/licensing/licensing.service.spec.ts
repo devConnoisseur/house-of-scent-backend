@@ -121,7 +121,7 @@ describe('LicensingService', () => {
       await service.assertLicensed();
       throw new Error('Expected expired license to block protected operations.');
     } catch (error) {
-      expect(error).toHaveProperty('status', 402);
+      expect((error as { getStatus: () => number }).getStatus()).toBe(402);
     }
   });
 
