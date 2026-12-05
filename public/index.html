@@ -7,6 +7,26 @@
 <link rel="stylesheet" href="/app.css">
 <script defer src="/app.js"></script></head>
 <body>
+<section id="license-screen" class="login-wrap hidden">
+  <div class="login-identity"><img src="/assets/hos-placeholder.svg" alt="House of Scent logo"><span>SOFTWARE ACTIVATION</span></div>
+  <div class="login-card license-card">
+    <span class="eyebrow">HOUSE OF SCENT LICENSE</span>
+    <h1>Activate this shop.</h1>
+    <p id="license-message" class="muted">This installation needs a license key.</p>
+    <label>Installation ID
+      <input id="installation-id" type="text" readonly>
+    </label>
+    <button id="copy-installation-id" class="btn outline full" type="button">Copy installation ID</button>
+    <form id="license-form">
+      <label>License key
+        <textarea id="license-key" name="licenseKey" required rows="5" spellcheck="false" autocomplete="off" placeholder="Paste the complete House of Scent license key here"></textarea>
+      </label>
+      <button class="btn primary full" type="submit">Activate House of Scent</button>
+    </form>
+    <p id="license-expiry" class="muted small"></p>
+    <p class="muted small">Send the installation ID to House of Scent support to receive a signed license key.</p>
+  </div>
+</section>
 <section id="login-screen" class="login-wrap">
   <div class="login-identity"><img src="/assets/hos-placeholder.svg" alt="House of Scent logo"><span>LOCAL SHOP SYSTEM</span></div>
   <form id="login-form" class="login-card">

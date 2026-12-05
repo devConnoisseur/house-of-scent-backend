@@ -50,6 +50,7 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
+      LICENSE_ENFORCEMENT_ENABLED: ${LICENSE_ENFORCEMENT_ENABLED:-false}
       PORT: 3000
       DATABASE_URL: "postgresql://${POSTGRES_USER:-hos}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-house_of_scent}?schema=public"
       JWT_SECRET: ${JWT_SECRET:?Set a random 32-plus character JWT_SECRET in .env}

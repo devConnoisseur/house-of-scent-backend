@@ -223,3 +223,36 @@
     max-height: 260px;
   }
 }
+
+/* Offline license activation screen */
+.license-card {
+  width: min(520px, 100%);
+}
+.license-card h1 {
+  margin-top: 10px;
+}
+.license-card label {
+  display: block;
+  margin: 18px 0 10px;
+  color: #48594c;
+  font-size: 12px;
+  font-weight: 650;
+}
+.license-card input,
+.license-card textarea {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+}
+.license-card input[readonly] {
+  background: #f5f7f2;
+  font-size: 12px;
+}
+.license-card textarea {
+  min-height: 118px;
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+.license-card .btn {
+  margin-top: 8px;
+}

@@ -291,3 +291,15 @@ model LowStockAlert {
   @@index([productId, branchId, createdAt])
   @@map("low_stock_alerts")
 }
+
+model LicenseState {
+  id             String    @id @default("main")
+  installationId String    @unique @map("installation_id")
+  licenseKey     String?   @db.Text @map("license_key")
+  activatedAt    DateTime? @map("activated_at")
+  lastSeenAt     DateTime? @map("last_seen_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@map("license_state")
+}

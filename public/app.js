@@ -24,11 +24,80 @@ async function api(path, options = {}) {
   let result = {};
   try { result = raw ? JSON.parse(raw) : {}; } catch (_) { result = { message: raw }; }
   if (!response.ok) {
-    throw new Error(Array.isArray(result.message) ? result.message.join("; ") : result.message || "Request failed (" + response.status + ")");
+    if (response.status === 402 && !path.startsWith("/admin/licensing/")) {
+      try {
+        const licenseResponse = await fetch("/api/v1/admin/licensing/status");
+        const licenseStatus = await licenseResponse.json();
+        if (licenseStatus.enforcementEnabled) showLicenseGate(licenseStatus);
+      } catch (_) { /* The next application start will retry the local license check. */ }
+    }
+    const error = new Error(Array.isArray(result.message) ? result.message.join("; ") : result.message || "Request failed (" + response.status + ")");
+    error.status = response.status;
+    throw error;
   }
   return result;
 }
 const json = (value) => JSON.stringify(value);
+function showLicenseGate(status) {
+  $("#login-screen").classList.add("hidden");
+  $("#app").classList.add("hidden");
+  $("#license-screen").classList.remove("hidden");
+  $("#license-message").textContent = status.message || "This installation needs a valid license.";
+  $("#installation-id").value = status.installationId || "Unavailable";
+  $("#license-expiry").textContent = status.expiresAt
+    ? "License expiry: " + dateTime(status.expiresAt) + (status.graceUntil ? " · Final grace date: " + dateTime(status.graceUntil) : "")
+    : "";
+}
+
+async function initializeApplication() {
+  try {
+    const license = await api("/admin/licensing/status");
+    if (license.enforcementEnabled && !["ACTIVE", "GRACE_PERIOD"].includes(license.status)) {
+      showLicenseGate(license);
+      return;
+    }
+    $("#license-screen").classList.add("hidden");
+    $("#login-screen").classList.remove("hidden");
+    if (state.token) await boot();
+    if (license.status === "GRACE_PERIOD") toast(license.message);
+  } catch (_) {
+    showLicenseGate({
+      status: "CHECK_FAILED",
+      message: "House of Scent could not check its local license status. Check that the shop server is running, then refresh.",
+    });
+  }
+}
+
+$("#copy-installation-id").onclick = async () => {
+  const field = $("#installation-id");
+  field.select();
+  try {
+    await navigator.clipboard.writeText(field.value);
+    toast("Installation ID copied.");
+  } catch (_) {
+    toast("Installation ID selected. Copy it and send it to House of Scent support.");
+  }
+};
+
+$("#license-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const submit = event.currentTarget.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    await api("/admin/licensing/activate", {
+      method: "POST",
+      body: json({ licenseKey: $("#license-key").value.trim() }),
+    });
+    $("#license-key").value = "";
+    toast("License activated successfully.");
+    await initializeApplication();
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    submit.disabled = false;
+  }
+};
+
 let toastTimer;
 function toast(message) {
   $("#toast").textContent = String(message);
@@ -132,6 +201,7 @@ async function boot() {
     await syncAlerts();
     await render();
   } catch (error) {
+    if (error.status === 402) return;
     logout();
     toast("Sign-in failed: " + error.message);
   }
@@ -898,7 +968,7 @@ setInterval(async()=>{
   await syncAlerts();
   if(state.page==="alerts"&&before!==state.alerts.length)await renderAlerts();
 },15000);
-if(state.token)boot();
+initializeApplication();
 
 
 async function renderActivity(){

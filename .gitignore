@@ -22,3 +22,8 @@ yarn-debug.log*
 .idea/
 .vscode/
 *.swp
+
+# Vendor-only license signing material (never commit)
+.secrets/
+*.pem
+*.key

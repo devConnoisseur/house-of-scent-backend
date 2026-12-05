@@ -39,6 +39,22 @@ On the other three laptops (same Wi-Fi), open `http://SERVER_LAN_IP:3000`. They 
 
 Do not use a personal laptop that may sleep or leave the building as the always-on server. A dedicated PC and UPS are recommended.
 
+## Offline license keys (manual activation; cloud licensing comes later)
+
+The first commercial licensing step works without a cloud server. Each installation creates a unique installation ID. The vendor issues a signed key on the development computer and sends it to the customer.
+
+1. On the vendor workstation, run `npm run license:keys` once. This creates the private signing key at `.secrets/license-private.pem` and writes the matching public key to `src/licensing/license-public-key.ts`.
+2. **Never commit, email or distribute the private key.** Back it up securely. Commit the generated public-key source file with the application so customer installations can verify keys.
+3. Set `LICENSE_ENFORCEMENT_ENABLED=true` in the customer's local `.env` only after the public key has been generated and included in the application build.
+4. Restart the app. The activation screen displays the shop's installation ID. The customer sends that ID to the vendor.
+5. On the vendor workstation, issue a one-month key with:
+   `npm run license:issue -- --installation-id <INSTALLATION_ID> --customer "Shop name" --months 1`
+6. Send the complete `HOS1.` license key to the customer. They paste it into the activation screen.
+
+The signed key is bound to that installation ID, includes its expiry date and carries a three-day grace period. The local app enforces expiry without needing the cloud. It also records the last observed system time and flags a significant clock rollback. This is a practical offline control, not tamper-proof protection against a person with Windows administrator access.
+
+For existing development installations, licensing enforcement defaults to off. Do not enable it until the vendor signing key has been generated and the public key is part of the app build. The cloud licensing service, online payment verification, remote suspension dashboard and Windows installer are subsequent stages; they are not included in this manual-key foundation.
+
 ## Routine backups
 
 The `backup` container automatically saves a compressed PostgreSQL snapshot to `./backups` about five minutes after startup and every 24 hours thereafter. It retains about 30 days of snapshots. The folder persists on the shop PC outside the database volume. Monitor `docker compose logs backup` and make periodic encrypted/offsite copies; a single-PC backup does not protect against total disk failure.
