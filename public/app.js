@@ -226,7 +226,7 @@ async function renderOwnerOverview() {
   const periodCard = (label, report) =>
     '<section class="panel pad owner-period-card"><div class="owner-period-main">' +
     '<span class="eyebrow">' + h(label) + '</span><div class="owner-period-value">' +
-    money(report.totals.netSales) + '</div><span class="owner-period-meta">Confirmed payments · Lagos time' +
+    money(report.totals.netSales) + '</div><span class="owner-period-meta">Net sales · confirmed payments · Lagos time' +
     '</span></div><div class="owner-period-stats"><div><span>Paid orders</span><strong>' +
     h(report.totals.paidOrders) + '</strong></div><div><span>Units sold</span><strong>' +
     h(report.totals.unitsSold) + '</strong></div><div><span>Discounts</span><strong>' +
@@ -243,7 +243,7 @@ async function renderOwnerOverview() {
   const productRows = products.length ? products.map(item => {
     const width = Math.min(100, Math.max(0, Math.round(Number(item.units) / maxProductUnits * 100)));
     return '<div class="owner-rank-row"><div><span class="owner-rank-name">' + h(item.name) +
-      '</span><span class="owner-rank-sub">' + h(item.sku) + ' · ' + money(item.revenue) +
+      '</span><span class="owner-rank-sub">' + h(item.sku) +
       '</span><div class="owner-bar"><span style="width:' + width + '%"></span></div></div>' +
       '<strong>' + h(item.units) + ' units</strong></div>';
   }).join("") : '<div class="owner-empty">No product sales recorded this month yet.</div>';
@@ -270,7 +270,7 @@ async function renderOwnerOverview() {
         metric("Today’s sales", money(daily.totals.netSales), daily.totals.paidOrders + " paid orders · Lagos time") +
         metric("Paid orders today", daily.totals.paidOrders, daily.totals.unitsSold + " units sold") +
         metric("Stock valuation", money(dashboard.inventory.stockValueAtCost), "Based on recorded cost prices") +
-        metric("Low-stock products", dashboard.inventory.lowStockItems, "At or below reorder level") +
+        metric("Low-stock items", dashboard.inventory.lowStockItems, "At or below reorder level") +
       '</div>' +
       '<div class="owner-period-grid">' +
         periodCard("This week", weekly) + periodCard("This month", monthly) +
