@@ -227,7 +227,7 @@ async function renderOwnerOverview() {
     '<section class="panel pad owner-period-card"><div class="owner-period-main">' +
     '<span class="eyebrow">' + h(label) + '</span><div class="owner-period-value">' +
     money(report.totals.netSales) + '</div><span class="owner-period-meta">Net sales · ' +
-    h(report.fromDate) + (report.toDateExclusive ? ' to ' + h(report.toDateExclusive) : '') +
+    'Confirmed payments · Lagos time' +
     '</span></div><div class="owner-period-stats"><div><span>Paid orders</span><strong>' +
     h(report.totals.paidOrders) + '</strong></div><div><span>Units sold</span><strong>' +
     h(report.totals.unitsSold) + '</strong></div><div><span>Discounts</span><strong>' +
