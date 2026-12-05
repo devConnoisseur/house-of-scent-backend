@@ -3,7 +3,7 @@ import { ProductType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsEnum, IsInt, IsNumber, IsOptional, IsString, IsUrl, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
 export class CreateProductDto {
-  @ApiProperty({ example: 'VOGUE-PARTY-100' }) @IsString() @MinLength(2) @MaxLength(60) sku!: string;
+  @ApiPropertyOptional({ example: 'HOS-VOGUE-PARTY-A82F19C4D5B6', description: 'Optional. Generated automatically when omitted.' }) @IsOptional() @IsString() @MinLength(2) @MaxLength(60) sku?: string;
   @ApiProperty({ example: 'Vogue Party Eau de Parfum' }) @IsString() @MinLength(2) @MaxLength(160) name!: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) description?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) brand?: string;
