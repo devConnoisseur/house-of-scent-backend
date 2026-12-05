@@ -226,8 +226,7 @@ async function renderOwnerOverview() {
   const periodCard = (label, report) =>
     '<section class="panel pad owner-period-card"><div class="owner-period-main">' +
     '<span class="eyebrow">' + h(label) + '</span><div class="owner-period-value">' +
-    money(report.totals.netSales) + '</div><span class="owner-period-meta">Net sales · ' +
-    'Confirmed payments · Lagos time' +
+    money(report.totals.netSales) + '</div><span class="owner-period-meta">Confirmed payments · Lagos time' +
     '</span></div><div class="owner-period-stats"><div><span>Paid orders</span><strong>' +
     h(report.totals.paidOrders) + '</strong></div><div><span>Units sold</span><strong>' +
     h(report.totals.unitsSold) + '</strong></div><div><span>Discounts</span><strong>' +
