@@ -90,6 +90,23 @@ databaseSuite('House of Scent local shop sales flow (PostgreSQL)', () => {
     expect(sales.byCashier.some(c => c.cashierId === userId)).toBe(true);
   });
 
+  it('serializes simultaneous checkout reservations from different cashier laptops', async () => {
+    const attempts = await Promise.allSettled([
+      orders.create({ branchId, items: [{ productId, quantity: 25 }] }, staff()),
+      orders.create({ branchId, items: [{ productId, quantity: 25 }] }, staff()),
+    ]);
+    const saved = attempts.filter(x => x.status === 'fulfilled');
+    const rejected = attempts.filter(x => x.status === 'rejected');
+    expect(saved).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    if (saved[0].status === 'fulfilled') {
+      await orders.cancel(saved[0].value.id, 'Concurrent checkout test cleanup', staff());
+    }
+    const stock = await prisma.inventory.findUniqueOrThrow({ where: { productId_branchId: { productId, branchId } } });
+    expect(stock.quantityReserved).toBe(0);
+    expect(stock.quantityOnHand).toBe(38);
+  });
+
   it('raises low-stock alerts on pending reservation, clears them on cancellation and rejects overselling', async () => {
     const pending = await orders.create({
       branchId, items: [{ productId, quantity: 30 }],
