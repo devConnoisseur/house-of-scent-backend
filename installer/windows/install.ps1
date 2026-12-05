@@ -103,7 +103,7 @@ LICENSE_SUPPORT_PHONE=$(To-DotEnvValue $supportPhone)
 LICENSE_SUPPORT_WHATSAPP=$(To-DotEnvValue $supportWhatsapp)
 LICENSE_SUPPORT_EMAIL=$(To-DotEnvValue $supportEmail)
 "@
-  [System.IO.File]::WriteAllText($EnvFile, $envContent, (New-Object System.Text.UTF8Encoding($false)))
+  [System.IO.File]::WriteAllText($EnvFile, $envContent, [System.Text.UTF8Encoding]::new($false))
   icacls $EnvFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" "SYSTEM:(F)" "BUILTIN\Administrators:(F)" | Out-Null
   $needsBootstrap = $true
 }
@@ -138,7 +138,7 @@ if ($needsBootstrap) {
   # and recreate the app container so they are no longer present in its environment.
   $remainingEnv = [System.IO.File]::ReadAllLines($EnvFile) |
     Where-Object { $_ -notmatch '^BOOTSTRAP_OWNER_(NAME|EMAIL|PASSWORD)=' }
-  [System.IO.File]::WriteAllLines($EnvFile, $remainingEnv, (New-Object System.Text.UTF8Encoding($false)))
+  [System.IO.File]::WriteAllLines($EnvFile, $remainingEnv, [System.Text.UTF8Encoding]::new($false))
   if (Get-Variable ownerPasswordSecure -ErrorAction SilentlyContinue) { $ownerPasswordSecure.Dispose() }
   $ownerPassword = $null
   Invoke-Compose @("up", "-d", "--force-recreate", "app")
@@ -227,7 +227,7 @@ LICENSE_SUPPORT_PHONE=$(To-DotEnvValue $supportPhone)
 LICENSE_SUPPORT_WHATSAPP=$(To-DotEnvValue $supportWhatsapp)
 LICENSE_SUPPORT_EMAIL=$(To-DotEnvValue $supportEmail)
 "@
-  [System.IO.File]::WriteAllText($EnvFile, $envContent, (New-Object System.Text.UTF8Encoding($false)))
+  [System.IO.File]::WriteAllText($EnvFile, $envContent, [System.Text.UTF8Encoding]::new($false))
   icacls $EnvFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" "SYSTEM:(F)" "BUILTIN\Administrators:(F)" | Out-Null
   $needsBootstrap = $true
 }
@@ -262,7 +262,7 @@ if ($needsBootstrap) {
   # and recreate the app container so they are no longer present in its environment.
   $remainingEnv = [System.IO.File]::ReadAllLines($EnvFile) |
     Where-Object { $_ -notmatch '^BOOTSTRAP_OWNER_(NAME|EMAIL|PASSWORD)=' }
-  [System.IO.File]::WriteAllLines($EnvFile, $remainingEnv, (New-Object System.Text.UTF8Encoding($false)))
+  [System.IO.File]::WriteAllLines($EnvFile, $remainingEnv, [System.Text.UTF8Encoding]::new($false))
   if (Get-Variable ownerPasswordSecure -ErrorAction SilentlyContinue) { $ownerPasswordSecure.Dispose() }
   $ownerPassword = $null
   Invoke-Compose @("up", "-d", "--force-recreate", "app")
