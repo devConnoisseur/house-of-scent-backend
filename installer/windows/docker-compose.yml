@@ -8,8 +8,6 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-hos}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Installer must create .env first}
       POSTGRES_DB: ${POSTGRES_DB:-house_of_scent}
-    ports:
-      - "127.0.0.1:5432:5432"
     volumes:
       - hos_postgres_data:/var/lib/postgresql/data
     healthcheck:
