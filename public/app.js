@@ -12,7 +12,7 @@ const state = {
   orderStatus: "PENDING_PAYMENT", reportPeriod: "daily", reportDate: today(), lastReport: null,
 };
 const titles = { overview: "Overview", checkout: "New sale", orders: "Orders", products: "Products",
-  inventory: "Inventory", alerts: "Stock alerts", reports: "Sales reports", staff: "Staff", settings: "Business settings" };
+  inventory: "Inventory", activity: "Activity log", alerts: "Stock alerts", reports: "Sales reports", staff: "Staff", settings: "Business settings" };
 
 async function api(path, options = {}) {
   const response = await fetch("/api/v1" + path, { ...options, headers: {
@@ -152,6 +152,7 @@ async function render() {
       case "orders": await renderOrders(); break;
       case "products": await renderProducts(); break;
       case "inventory": await renderInventory(); break;
+      case "activity": await renderActivity(); break;
       case "alerts": await renderAlerts(); break;
       case "reports": await renderReports(); break;
       case "staff": await renderStaff(); break;
@@ -630,10 +631,28 @@ async function renderStaff() {
   const users=await api("/admin/users");
   $("#main").innerHTML=pageHeader("Staff","Manage individual accounts. Every stock movement and sale is attributed to a user.",
     globalAdmin()?button("add-staff","Add staff","primary"):"") +
-    '<div class="panel"><div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Branch</th><th>Status</th></tr></thead><tbody>' +
+    '<div class="panel"><div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Branch</th><th>Status</th><th>Action</th></tr></thead><tbody>' +
     (users.length?users.map(u=>'<tr><td><strong>'+h(u.name)+'</strong></td><td>'+h(u.email)+'</td><td>'+
     statusBadge(u.role)+'</td><td>'+h(state.branches.find(b=>b.id===u.branchId)?.name||"All branches")+'</td><td>'+
-    statusBadge(u.isActive?"ACTIVE":"INACTIVE")+'</td></tr>').join(""):empty("No staff accounts found.",5))+'</tbody></table></div></div>';
+    statusBadge(u.isActive?"ACTIVE":"INACTIVE")+'</td><td>' + (globalAdmin() && u.role!=="OWNER" && !(state.user.role==="ADMIN"&&u.role==="ADMIN") ? button("edit-staff","Manage","outline",'data-id="'+h(u.id)+'"') : "") + '</td></tr>').join(""):empty("No staff accounts found.",6))+'</tbody></table></div></div>';
+  if(globalAdmin())$("[data-action=edit-staff]").forEach(b=>b.onclick=()=>{
+    const u=users.find(x=>x.id===b.dataset.id); if(!u)return;
+    const roles=state.user.role==="OWNER"?["ADMIN","MANAGER","STAFF"]:["MANAGER","STAFF"];
+    showDialog("Manage staff · "+u.name,"Change access, disable an account or reset a temporary password.",
+      field("name","Full name","text",u.name,"required")+
+      selectField("role","Role",roles.map(x=>({value:x,label:x})),u.role)+
+      selectField("branchId","Assigned branch",[{value:"",label:"Keep existing / no branch"},...branchOptions()],u.branchId||"")+
+      selectField("isActive","Account status",[{value:"true",label:"Active"},{value:"false",label:"Disabled"}],String(u.isActive))+
+      field("password","New password (leave blank to keep current)","password","","minlength='12'"),
+      async d=>{
+        await api("/admin/users/"+encodeURIComponent(u.id),{method:"PATCH",body:json({
+          name:d.name.trim(),role:d.role,isActive:d.isActive==="true",
+          ...(d.branchId?{branchId:d.branchId}:{}),
+          ...(d.password?{password:d.password}:{}),
+        })});
+        toast("Staff permissions updated.");await renderStaff();
+      },"Save staff changes");
+  });
   if(globalAdmin())$("#main [data-action=add-staff]").onclick=()=>{
     const roles=state.user.role==="OWNER"?["ADMIN","MANAGER","STAFF"]:["MANAGER","STAFF"];
     showDialog("Add staff account","Staff must have their own account. Managers and cashiers need a branch.",
@@ -697,3 +716,26 @@ setInterval(async()=>{
   if(state.page==="alerts"&&before!==state.alerts.length)await renderAlerts();
 },15000);
 if(state.token)boot();
+
+
+async function renderActivity(){
+  const res=await api("/admin/inventory/movements?limit=100");
+  const history=res.data;
+  $("#main").innerHTML=pageHeader("Activity log",
+    "Every stock movement is attributed to a staff member, with a time, quantity and reason.",
+    button("refresh-activity","Refresh","outline"))+
+    '<div class="panel"><div class="toolbar"><input id="activity-search" type="search" placeholder="Search cashier, product or movement...">' +
+    '<span class="muted small">Showing '+history.length+' of '+res.pagination.total+' movements</span></div>'+
+    '<div class="scroll"><table><thead><tr><th>Time</th><th>Performed by</th><th>Product</th><th>Location</th><th>Action</th><th>Change</th><th>Balance after</th><th>Note</th></tr></thead><tbody id="activity-table">'+
+    (history.length?history.map(x=>'<tr><td class="nowrap">'+dateTime(x.createdAt)+'</td><td>'+
+      h(x.createdBy?.name||"System")+'</td><td><strong>'+h(x.product.name)+'</strong><small>'+h(x.product.sku)+
+      '</small></td><td>'+h(x.branch.name)+'</td><td>'+statusBadge(x.type)+'</td><td>'+
+      (x.quantityChange>0?"+":"")+h(x.quantityChange)+'<small>Reserved '+(x.quantityReservedChange>0?"+":"")+h(x.quantityReservedChange)+
+      '</small></td><td>'+h(x.quantityOnHandAfter)+'</td><td>'+h(x.note||"—")+'</td></tr>').join("") :
+      empty("No recorded stock changes yet.",8))+'</tbody></table></div></div>';
+  $("#activity-search").oninput=()=>{
+    const q=$("#activity-search").value.toLowerCase();
+    $$("#activity-table tr").forEach(r=>r.style.display=r.textContent.toLowerCase().includes(q)?"":"none");
+  };
+  $("#main [data-action=refresh-activity]").onclick=renderActivity;
+}
