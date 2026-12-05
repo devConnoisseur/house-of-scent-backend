@@ -54,7 +54,10 @@ if (Test-Path $EnvFile) {
   if ($existingEnv -notmatch '(?m)^POSTGRES_PASSWORD=.+$' -or $existingEnv -notmatch '(?m)^JWT_SECRET=.+$') {
     throw "Existing .env is incomplete. Do not overwrite it; restore the original configuration or contact support."
   }
-  $portMatch = [regex]::Match($existingEnv, '(?m)^SHOP_PORT=(\d+) = $existingEnv -match '(?m)^BOOTSTRAP_OWNER_PASSWORD=.+$'
+  $portMatch = [regex]::Match($existingEnv, '(?m)^SHOP_PORT=([0-9]+)$')
+  if ($portMatch.Success) { $port = [int]$portMatch.Groups[1].Value }
+  if ($port -lt 1024 -or $port -gt 65535) { throw "The existing SHOP_PORT value is invalid. Restore the original .env or contact support." }
+  $needsBootstrap = $existingEnv -match '(?m)^BOOTSTRAP_OWNER_PASSWORD=.+$'
   Write-Host "Existing local configuration found. Preserving database credentials and shop settings."
 } else {
   & docker volume inspect "house-of-scent_hos_postgres_data" *> $null
