@@ -31,7 +31,7 @@ describe('UsersService', () => {
           password: 'very-secure-password',
           role: UserRole.OWNER,
         },
-        { id: 'actor-1', role: UserRole.OWNER },
+        { id: 'actor-1', role: UserRole.OWNER, branchId: null },
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
@@ -45,7 +45,7 @@ describe('UsersService', () => {
           password: 'very-secure-password',
           role: UserRole.ADMIN,
         },
-        { id: 'actor-1', role: UserRole.ADMIN },
+        { id: 'actor-1', role: UserRole.ADMIN, branchId: null },
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });

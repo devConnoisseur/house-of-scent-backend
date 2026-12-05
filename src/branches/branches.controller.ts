@@ -32,7 +32,7 @@ export class BranchesController {
   @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF)
   @ApiOperation({ summary: 'List branches available to the current staff member' })
   findAll(@Req() req: AuthenticatedRequest) {
-    return this.branches.findAll(req.user as BranchActor);
+    return this.branches.findAll({ id: req.user.sub, role: req.user.role as UserRole, branchId: req.user.branchId });
   }
 
   @Post()

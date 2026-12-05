@@ -12,5 +12,5 @@ export class DashboardController {
   constructor(private readonly dashboard: DashboardService) {}
   @Get('summary') @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MANAGER, UserRole.STAFF)
   @ApiOperation({ summary: 'Inventory, low-stock, order and confirmed-payment dashboard summary' })
-  summary(@Req() req: AuthenticatedRequest) { return this.dashboard.summary(req.user as DashboardActor); }
+  summary(@Req() req: AuthenticatedRequest) { return this.dashboard.summary({ id: req.user.sub, role: req.user.role as UserRole, branchId: req.user.branchId }); }
 }

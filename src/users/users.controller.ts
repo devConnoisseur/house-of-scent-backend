@@ -13,9 +13,9 @@ type AuthenticatedRequest = Request & { user: AdminJwtPayload };
 export class UsersController {
   constructor(private readonly users: UsersService) {}
   @Post() @Roles(UserRole.OWNER, UserRole.ADMIN) @ApiOperation({ summary: 'Create an admin, manager or staff account' })
-  create(@Body() dto: CreateUserDto, @Req() req: AuthenticatedRequest) { return this.users.create(dto, req.user as UserActor); }
+  create(@Body() dto: CreateUserDto, @Req() req: AuthenticatedRequest) { return this.users.create(dto, { id: req.user.sub, role: req.user.role as UserRole, branchId: req.user.branchId }); }
   @Get() @Roles(UserRole.OWNER, UserRole.ADMIN, UserRole.MANAGER) @ApiOperation({ summary: 'List staff within the current permission scope' })
-  findAll(@Req() req: AuthenticatedRequest) { return this.users.findAll(req.user as UserActor); }
+  findAll(@Req() req: AuthenticatedRequest) { return this.users.findAll({ id: req.user.sub, role: req.user.role as UserRole, branchId: req.user.branchId }); }
   @Patch(':id') @Roles(UserRole.OWNER, UserRole.ADMIN) @ApiOperation({ summary: 'Update staff role, branch, password or active status' })
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUserDto, @Req() req: AuthenticatedRequest) { return this.users.update(id, dto, req.user as UserActor); }
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUserDto, @Req() req: AuthenticatedRequest) { return this.users.update(id, dto, { id: req.user.sub, role: req.user.role as UserRole, branchId: req.user.branchId }); }
 }
