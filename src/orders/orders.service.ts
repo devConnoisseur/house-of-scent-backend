@@ -20,7 +20,10 @@ export class OrdersService {
       throw new ForbiddenException('Only orders at your assigned branch are accessible');
     }
   }
-  private assertOrderAccess(actor: OrdersActor, order: { branchId: string | null; createdById: string | null }) {
+  private assertOrderAccess<T extends { branchId: string | null; createdById: string | null }>(
+    actor: OrdersActor,
+    order: T,
+  ): asserts order is T & { branchId: string } {
     if (!order.branchId) throw new BadRequestException('Order does not have a branch');
     this.assertBranch(actor, order.branchId);
     if (actor.role === UserRole.STAFF && order.createdById !== actor.id) {
