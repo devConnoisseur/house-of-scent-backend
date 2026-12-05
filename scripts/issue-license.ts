@@ -89,7 +89,13 @@ function main(): void {
     process.cwd(),
     argument('private-key') ?? '.secrets/license-private.pem',
   );
+  const publicKeyPath = argument('public-key')
+    ? resolve(process.cwd(), argument('public-key')!)
+    : undefined;
   const privateKey = readFileSync(privateKeyPath, 'utf8');
+  const publicKeyPem = publicKeyPath
+    ? readFileSync(publicKeyPath, 'utf8')
+    : LICENSE_PUBLIC_KEY_PEM;
   const issuedAt = new Date();
   const expiresAt = addMonths(issuedAt, months);
 
@@ -110,7 +116,7 @@ function main(): void {
   const signatureMatchesApp = verify(
     null,
     Buffer.from(encodedPayload, 'utf8'),
-    createPublicKey(LICENSE_PUBLIC_KEY_PEM),
+    createPublicKey(publicKeyPem),
     Buffer.from(signature, 'base64url'),
   );
   if (!signatureMatchesApp) {
