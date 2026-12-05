@@ -167,7 +167,17 @@ async function render() {
     toast(error.message);
   }
 }
+
 async function renderOverview() {
+  if (state.user?.role === "OWNER") {
+    await renderOwnerOverview();
+    return;
+  }
+  await renderDefaultOverview();
+}
+
+async function renderDefaultOverview() {
+
   const [dashboard, pending] = await Promise.all([api("/admin/dashboard/summary"), api("/admin/orders?status=PENDING_PAYMENT&limit=1")]);
   $("#pending-badge").textContent = pending.pagination.total || "";
   const low = state.alerts.slice(0, 6);
@@ -189,7 +199,107 @@ async function renderOverview() {
     '<p class="hint">Cash and manually verified bank transfers can be recorded without internet. Card terminal authorisation still depends on your terminal.</p></section></div>';
   $("#main [data-action=new-sale]").onclick = () => navigate("checkout");
   $("#main [data-action=show-alerts]").onclick = () => navigate("alerts");
+
 }
+
+async function renderOwnerOverview() {
+  const date = today();
+  const [dashboard, daily, weekly, monthly] = await Promise.all([
+    api("/admin/dashboard/summary"),
+    api("/admin/reports/sales?period=daily&date=" + encodeURIComponent(date)),
+    api("/admin/reports/sales?period=weekly&date=" + encodeURIComponent(date)),
+    api("/admin/reports/sales?period=monthly&date=" + encodeURIComponent(date)),
+  ]);
+
+  $("#pending-badge").textContent = dashboard.orders.pendingPayment || "";
+  const cashiers = monthly.byCashier.slice(0, 5);
+  const products = monthly.topProducts.slice(0, 5);
+  const lowStock = dashboard.lowStock.slice(0, 6);
+  const recentOrders = dashboard.recentOrders.slice(0, 8);
+  const maxCashierSales = Math.max(1, ...cashiers.map(item => Number(item.revenue)));
+  const maxProductUnits = Math.max(1, ...products.map(item => Number(item.units)));
+
+  const metric = (label, value, meta) =>
+    '<div class="panel stat"><small>' + h(label) + '</small><strong>' + h(value) +
+    '</strong><span class="meta">' + h(meta) + '</span></div>';
+
+  const periodCard = (label, report) =>
+    '<section class="panel pad owner-period-card"><div class="owner-period-main">' +
+    '<span class="eyebrow">' + h(label) + '</span><div class="owner-period-value">' +
+    money(report.totals.netSales) + '</div><span class="owner-period-meta">Net sales · ' +
+    h(report.fromDate) + (report.toDateExclusive ? ' to ' + h(report.toDateExclusive) : '') +
+    '</span></div><div class="owner-period-stats"><div><span>Paid orders</span><strong>' +
+    h(report.totals.paidOrders) + '</strong></div><div><span>Units sold</span><strong>' +
+    h(report.totals.unitsSold) + '</strong></div><div><span>Discounts</span><strong>' +
+    money(report.totals.discounts) + '</strong></div></div></section>';
+
+  const cashierRows = cashiers.length ? cashiers.map(item => {
+    const width = Math.min(100, Math.max(0, Math.round(Number(item.revenue) / maxCashierSales * 100)));
+    return '<div class="owner-rank-row"><div><span class="owner-rank-name">' + h(item.name) +
+      '</span><span class="owner-rank-sub">' + h(item.orders) + ' paid orders · ' +
+      money(item.discounts) + ' discounts</span><div class="owner-bar"><span style="width:' +
+      width + '%"></span></div></div><strong>' + money(item.revenue) + '</strong></div>';
+  }).join("") : '<div class="owner-empty">No confirmed cashier sales this month yet.</div>';
+
+  const productRows = products.length ? products.map(item => {
+    const width = Math.min(100, Math.max(0, Math.round(Number(item.units) / maxProductUnits * 100)));
+    return '<div class="owner-rank-row"><div><span class="owner-rank-name">' + h(item.name) +
+      '</span><span class="owner-rank-sub">' + h(item.sku) + ' · ' + money(item.revenue) +
+      '</span><div class="owner-bar"><span style="width:' + width + '%"></span></div></div>' +
+      '<strong>' + h(item.units) + ' units</strong></div>';
+  }).join("") : '<div class="owner-empty">No product sales recorded this month yet.</div>';
+
+  const lowRows = lowStock.length ? lowStock.map(item =>
+    '<div class="alert-item"><div><strong>' + h(item.name) + '</strong><small>' +
+    h(item.branch) + ' · ' + h(item.sku) + '</small></div><div class="owner-stock-meta">' +
+    '<strong>' + h(item.available) + ' left</strong><small>Reorder at ' +
+    h(item.reorderLevel) + '</small></div></div>'
+  ).join("") : '<div class="placeholder-message">All tracked products are above their reorder levels.</div>';
+
+  const orderRows = recentOrders.length ? recentOrders.map(order =>
+    '<tr><td><strong>' + h(order.orderNumber) + '</strong><small>' +
+    dateTime(order.createdAt) + '</small></td><td>' + h(order.branch?.name || "—") +
+    '</td><td>' + h(order.createdBy?.name || "—") + '</td><td>' +
+    statusBadge(order.status) + '</td><td><strong>' + money(order.total) + '</strong></td></tr>'
+  ).join("") : empty("No orders have been recorded yet.", 5);
+
+  $("#main").innerHTML =
+    '<div class="owner-overview">' +
+      pageHeader("Owner overview", "Business performance across all House of Scent locations.",
+        button("new-sale", "New sale", "primary")) +
+      '<div class="stats-grid">' +
+        metric("Today’s sales", money(daily.totals.netSales), daily.totals.paidOrders + " paid orders · Lagos time") +
+        metric("Paid orders today", daily.totals.paidOrders, daily.totals.unitsSold + " units sold") +
+        metric("Stock valuation", money(dashboard.inventory.stockValueAtCost), "Based on recorded cost prices") +
+        metric("Low-stock products", dashboard.inventory.lowStockItems, "At or below reorder level") +
+      '</div>' +
+      '<div class="owner-period-grid">' +
+        periodCard("This week", weekly) + periodCard("This month", monthly) +
+      '</div>' +
+      '<div class="owner-content-grid">' +
+        '<section class="panel pad"><div class="section-title"><h2>Cashier performance</h2><span class="badge">This month</span></div>' +
+          cashierRows + '</section>' +
+        '<section class="panel pad"><div class="section-title"><h2>Best-selling products</h2><span class="badge">This month</span></div>' +
+          productRows + '</section>' +
+      '</div>' +
+      '<div class="owner-content-grid">' +
+        '<section class="panel pad"><div class="section-title"><h2>Inventory health</h2><button class="btn ghost small-btn" data-action="show-alerts">All alerts →</button></div>' +
+          '<div class="owner-inventory-summary">' +
+            '<div><small>Units on hand</small><strong>' + h(dashboard.inventory.stockUnits) + '</strong></div>' +
+            '<div><small>Active products</small><strong>' + h(dashboard.products.active) + '</strong></div>' +
+            '<div><small>Categories</small><strong>' + h(dashboard.products.categories) + '</strong></div>' +
+          '</div>' + lowRows + '</section>' +
+        '<section class="panel pad"><div class="section-title"><h2>Recent orders</h2><button class="btn ghost small-btn" data-action="show-orders">All orders →</button></div>' +
+          '<div class="scroll owner-table"><table><thead><tr><th>Order</th><th>Branch</th><th>Cashier</th><th>Status</th><th>Total</th></tr></thead><tbody>' +
+          orderRows + '</tbody></table></div></section>' +
+      '</div>' +
+    '</div>';
+
+  $("#main [data-action=new-sale]").onclick = () => navigate("checkout");
+  $("#main [data-action=show-alerts]").onclick = () => navigate("alerts");
+  $("#main [data-action=show-orders]").onclick = () => navigate("orders");
+}
+
 function stat(label, value) {
   return '<div class="panel stat"><small>' + h(label) + '</small><strong>' + h(value) + '</strong><span class="meta">Shop inventory</span></div>';
 }
