@@ -8,3 +8,8 @@ coverage
 backups
 *.log
 .DS_Store
+
+# Never send vendor license signing material to the Docker build context
+.secrets/
+*.pem
+*.key

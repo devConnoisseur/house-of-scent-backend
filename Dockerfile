@@ -7,10 +7,11 @@ COPY prisma ./prisma
 RUN npm run prisma:generate
 COPY tsconfig*.json nest-cli.json ./
 COPY src ./src
-COPY scripts ./scripts
+COPY scripts/bootstrap-owner.js ./scripts/bootstrap-owner.js
 COPY public ./public
 RUN npm run build
 RUN test -f dist/main.js
+RUN npm prune --omit=dev --no-audit --no-fund
 
 FROM node:22-bookworm-slim
 WORKDIR /srv/app
@@ -21,6 +22,5 @@ COPY --from=build /srv/app/package.json ./package.json
 COPY --from=build /srv/app/dist ./dist
 COPY --from=build /srv/app/prisma ./prisma
 COPY --from=build /srv/app/public ./public
-COPY --from=build /srv/app/scripts ./scripts
-COPY --from=build /srv/app/tsconfig.json ./tsconfig.json
+COPY --from=build /srv/app/scripts/bootstrap-owner.js ./scripts/bootstrap-owner.js
 CMD ["sh", "-c", "npm run prisma:deploy && node dist/main.js"]
