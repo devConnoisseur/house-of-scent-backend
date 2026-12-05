@@ -17,6 +17,17 @@ export class SettingsService {
     if (existing) return existing;
     return this.prisma.shopSettings.upsert({ where: { id: 'main' }, create: { id: 'main', ...DEFAULT_SHOP_SETTINGS }, update: {} });
   }
+  async getReceiptBranding() {
+    const settings = await this.get();
+    return {
+      shopName: settings.shopName,
+      address: settings.address,
+      city: settings.city,
+      phone: settings.phone,
+      logoUrl: settings.logoUrl,
+      footerText: settings.footerText,
+    };
+  }
   async update(dto: UpdateShopSettingsDto) {
     if (dto.logoUrl !== undefined) {
       const logo = dto.logoUrl;
