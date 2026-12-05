@@ -12,6 +12,7 @@ describe('InventoryService', () => {
       product: { findUnique: jest.fn().mockResolvedValue({ isActive: true }) },
       branch: { findUnique: jest.fn().mockResolvedValue({ isActive: true }) },
       $queryRaw: jest.fn().mockResolvedValue([{ quantity_on_hand: 4, quantity_reserved: 1 }]),
+      lowStockAlert: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn() },
       inventory: { upsert: jest.fn(), update: jest.fn().mockResolvedValue({ quantityOnHand: 6, quantityReserved: 1 }) },
       stockMovement: { create: jest.fn().mockResolvedValue({ id: 'movement-1' }) },
     }));
@@ -24,6 +25,7 @@ describe('InventoryService', () => {
       product: { findUnique: jest.fn().mockResolvedValue({ isActive: true }) },
       branch: { findUnique: jest.fn().mockResolvedValue({ isActive: true }) },
       $queryRaw: jest.fn().mockResolvedValue([{ quantity_on_hand: 4, quantity_reserved: 3 }]),
+      lowStockAlert: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn() },
       inventory: { upsert: jest.fn() },
     }));
     await expect(service.stockOut(dto, owner)).rejects.toBeInstanceOf(BadRequestException);
