@@ -518,7 +518,7 @@ async function renderOrders() {
     branchHeader + '<th>Customer</th><th>Items</th><th>Total</th><th>Cashier</th><th>Status</th><th>Actions</th></tr></thead><tbody>' +
     rows + '</tbody></table></div></div></div>';
 
-  $("[data-status]").forEach(b => b.onclick = () => { state.orderStatus = b.dataset.status; renderOrders(); });
+  $$("[data-status]").forEach(b => b.onclick = () => { state.orderStatus = b.dataset.status; renderOrders(); });
   const newOrder = $("#main [data-action=new-order]");
   if (newOrder) newOrder.onclick = () => navigate("checkout");
   $$("[data-action=pay]").forEach(b => b.onclick = () => payOrder(b.dataset.id));
