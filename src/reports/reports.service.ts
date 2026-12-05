@@ -88,14 +88,11 @@ export class ReportsService {
     if (actor.role !== UserRole.OWNER) {
       throw new ForbiddenException('Company sales reports are restricted to the owner');
     }
-    const hasGlobalScope = true;
-    if (!hasGlobalScope && !actor.branchId) throw new ForbiddenException('Account has no assigned branch');
     const r = reportRange(q);
     const [orders, pendingOrders] = await Promise.all([
       this.prisma.order.findMany({ where: {
         channel: OrderChannel.IN_STORE,
         status: { in: [OrderStatus.PAID,OrderStatus.PROCESSING,OrderStatus.DISPATCHED,OrderStatus.DELIVERED] },
-        ...(hasGlobalScope ? {} : { branchId: actor.branchId! }),
         paidAt: { gte:r.from, lt:r.toExclusive },
       }, include: {
         items: true,
