@@ -117,7 +117,19 @@ if ($LASTEXITCODE -ne 0 -and (($bootstrapOutput | Out-String) -notmatch "An owne
 $remainingEnv = [System.IO.File]::ReadAllLines($EnvFile) |
   Where-Object { $_ -notmatch '^BOOTSTRAP_OWNER_(NAME|EMAIL|PASSWORD)=' }
 [System.IO.File]::WriteAllLines($EnvFile, $remainingEnv, (New-Object System.Text.UTF8Encoding($false)))
+$ownerPassword = $null
+$ownerPasswordSecure.Dispose()
 Invoke-Compose @("up", "-d", "--force-recreate", "app")
+
+$readyAfterCleanup = $false
+for ($i = 0; $i -lt 60; $i++) {
+  try {
+    $health = Invoke-RestMethod -Uri $healthUrl -TimeoutSec 3
+    if ($health.status -eq "ok") { $readyAfterCleanup = $true; break }
+  } catch {}
+  Start-Sleep -Seconds 2
+}
+if (-not $readyAfterCleanup) { throw "House of Scent did not restart cleanly after first-run setup." }
 
 try {
   if (-not (Get-NetFirewallRule -DisplayName "House of Scent - Private LAN" -ErrorAction SilentlyContinue)) {
