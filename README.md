@@ -41,7 +41,9 @@ Do not use a personal laptop that may sleep or leave the building as the always-
 
 ## Routine backups
 
-Backup to a local folder: `bash scripts/backup-shop.sh` (macOS/Linux). On Windows, run the same `docker compose exec -T postgres pg_dump` command through a scheduled PowerShell script or WSL. Configure the OS scheduler to run daily; the script is not automatically scheduled by installing the app. Make encrypted offsite/USB copies periodically. **Test restoring backups to a separate, empty database** before relying on them. Never overwrite live data with a restore.
+The `backup` container automatically saves a compressed PostgreSQL snapshot to `./backups` about five minutes after startup and every 24 hours thereafter. It retains about 30 days of snapshots. The folder persists on the shop PC outside the database volume. Monitor `docker compose logs backup` and make periodic encrypted/offsite copies; a single-PC backup does not protect against total disk failure.
+
+On-demand backup to a local folder: `bash scripts/backup-shop.sh` (macOS/Linux). On Windows, run the same `docker compose exec -T postgres pg_dump` command through a scheduled PowerShell script or WSL. Automatic daily backups are already configured in Docker Compose. The manual script is available for before-upgrade backups. Make encrypted offsite/USB copies periodically. **Test restoring backups to a separate, empty database** before relying on them. Never overwrite live data with a restore.
 
 ## Development
 

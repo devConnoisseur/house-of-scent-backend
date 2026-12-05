@@ -15,6 +15,36 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-hos}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGDATABASE: ${POSTGRES_DB:-house_of_scent}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backups:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command: |
+      set -eu
+      set -o pipefail
+      mkdir -p /backups
+      sleep 300
+      while true; do
+        file="/backups/house_of_scent_$(date +%Y%m%d_%H%M%S).sql.gz"
+        if pg_dump --no-owner --no-privileges | gzip -c > "$file"; then
+          echo "House of Scent backup saved: $file"
+          find /backups -type f -name 'house_of_scent_*.sql.gz' -mtime +29 -delete
+        else
+          rm -f "$file"
+          echo "House of Scent backup failed" >&2
+        fi
+        sleep 86400
+      done
   app:
     build: .
     restart: unless-stopped
