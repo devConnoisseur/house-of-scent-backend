@@ -9,7 +9,9 @@ import { SettingsService } from './settings.service';
 @ApiTags('Business settings') @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard) @Controller('admin/settings')
 export class SettingsController {
   constructor(private readonly settings: SettingsService) {}
-  @Get() @Roles(UserRole.OWNER,UserRole.ADMIN,UserRole.MANAGER,UserRole.STAFF)
+  @Get('receipt-branding') @Roles(UserRole.OWNER,UserRole.ADMIN,UserRole.MANAGER,UserRole.STAFF)
+  receiptBranding() { return this.settings.getReceiptBranding(); }
+  @Get() @Roles(UserRole.OWNER,UserRole.ADMIN,UserRole.MANAGER)
   get() { return this.settings.get(); }
   @Patch() @Roles(UserRole.OWNER,UserRole.ADMIN)
   update(@Body() dto: UpdateShopSettingsDto) { return this.settings.update(dto); }
