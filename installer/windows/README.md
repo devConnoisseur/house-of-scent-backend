@@ -10,7 +10,7 @@ The Windows installer is built by .github/workflows/windows-installer.yml. The w
 - Recommended: 8 GB RAM, SSD, and a dedicated always-on shop PC.
 - Other cashier computers need only a browser on the same private Wi-Fi/LAN.
 
-Docker Desktop is a prerequisite and is not bundled or relicensed by this installer. The installer opens the official Docker Desktop download page if it cannot find Docker. Once Docker Desktop and the offline images are present, the House of Scent app and PostgreSQL can be installed and run without internet.
+Docker Desktop is a prerequisite and is not bundled or relicensed by this installer. Review Docker Desktop's commercial-use terms for the customer's organisation; some larger businesses require a paid Docker subscription. The installer opens the official Docker Desktop download page if it cannot find Docker. Once Docker Desktop and the offline images are present, the House of Scent app and PostgreSQL can be installed and run without internet.
 
 ## What Setup does
 
