@@ -36,6 +36,7 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command: |
       set -eu
+      set -o pipefail
       mkdir -p /backups
       sleep 300
       while true; do
