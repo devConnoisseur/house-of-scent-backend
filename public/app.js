@@ -484,7 +484,6 @@ function productDialog(product, categories) {
     '<label class="field wide">Description<textarea name="description" maxlength="2000">' + h(p.description||"") + '</textarea></label>',
     async data => {
       const dto={
-        ...(product ? {} : {}),
         name:data.name.trim(),type:data.type,
         categoryId:data.categoryId||undefined,
         brand:data.brand?.trim()||undefined,sizeMl:data.sizeMl?Number(data.sizeMl):undefined,

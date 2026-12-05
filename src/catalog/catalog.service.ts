@@ -68,9 +68,7 @@ export class CatalogService {
     if (!row?.isActive) throw new NotFoundException('Active product category not found');
   }
   private generateSku(productName: string) {
-    const namePart = productName.normalize('NFKD')
-      .replace(/[\\u0300-\\u036f]/g, '')
-      .toUpperCase()
+    const namePart = productName.toUpperCase()
       .replace(/[^A-Z0-9]+/g, '-')
       .replace(/^-|-$/g, '')
       .slice(0, 32)
