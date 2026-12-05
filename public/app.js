@@ -1,0 +1,741 @@
+"use strict";
+
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => [...document.querySelectorAll(selector)];
+const h = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const money = (value) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 }).format(Number(value || 0));
+const dateTime = (value) => value ? new Date(value).toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" }) : "—";
+const today = () => new Date(Date.now() + 3600000).toISOString().slice(0, 10);
+const state = {
+  token: sessionStorage.getItem("hos_token"), user: null, branches: [], products: [],
+  settings: null, alerts: [], cart: [], orderDraft: {}, page: "overview",
+  orderStatus: "PENDING_PAYMENT", reportPeriod: "daily", reportDate: today(), lastReport: null,
+};
+const titles = { overview: "Overview", checkout: "New sale", orders: "Orders", products: "Products",
+  inventory: "Inventory", activity: "Activity log", alerts: "Stock alerts", reports: "Sales reports", staff: "Staff", settings: "Business settings" };
+
+async function api(path, options = {}) {
+  const response = await fetch("/api/v1" + path, { ...options, headers: {
+    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(state.token ? { Authorization: "Bearer " + state.token } : {}),
+    ...(options.headers || {}),
+  } });
+  const raw = await response.text();
+  let result = {};
+  try { result = raw ? JSON.parse(raw) : {}; } catch (_) { result = { message: raw }; }
+  if (!response.ok) {
+    throw new Error(Array.isArray(result.message) ? result.message.join("; ") : result.message || "Request failed (" + response.status + ")");
+  }
+  return result;
+}
+const json = (value) => JSON.stringify(value);
+let toastTimer;
+function toast(message) {
+  $("#toast").textContent = String(message);
+  $("#toast").classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("#toast").classList.add("hidden"), 4200);
+}
+function logout() {
+  sessionStorage.removeItem("hos_token");
+  state.token = null; state.user = null; state.cart = [];
+  $("#app").classList.add("hidden"); $("#login-screen").classList.remove("hidden");
+}
+function allowedEdit() { return ["OWNER", "ADMIN", "MANAGER"].includes(state.user?.role); }
+function globalAdmin() { return ["OWNER", "ADMIN"].includes(state.user?.role); }
+function pageHeader(title, description, actions = "") {
+  return '<header class="page-header"><div><span class="eyebrow">HOUSE OF SCENT</span><h1>' + h(title) +
+    '</h1><p>' + h(description) + '</p></div><div class="actions">' + actions + '</div></header>';
+}
+function empty(message, columns = 1) { return '<tr><td class="empty" colspan="' + columns + '">' + h(message) + '</td></tr>'; }
+function statusBadge(status) {
+  const bad = ["CANCELLED", "FAILED"].includes(status);
+  const warn = ["PENDING_PAYMENT", "LOW"].includes(status);
+  return '<span class="badge ' + (bad ? "bad" : warn ? "warn" : "") + '">' + h(String(status).replaceAll("_", " ")) + '</span>';
+}
+function field(name, label, type = "text", value = "", attrs = "") {
+  return '<label class="field">' + h(label) + '<input name="' + h(name) + '" type="' + h(type) +
+    '" value="' + h(value) + '" ' + attrs + '></label>';
+}
+function selectField(name, label, options, selected = "", attrs = "") {
+  return '<label class="field">' + h(label) + '<select name="' + h(name) + '" ' + attrs + '>' +
+    options.map(o => '<option value="' + h(o.value) + '"' + (String(o.value) === String(selected) ? " selected" : "") + '>' + h(o.label) + '</option>').join("") + '</select></label>';
+}
+function button(action, label, variant = "outline", attrs = "") {
+  return '<button type="button" class="btn ' + variant + ' small-btn" data-action="' + h(action) + '" ' + attrs + '>' + h(label) + '</button>';
+}
+function showDialog(title, description, formHtml, onSubmit, label = "Save") {
+  const dialog = $("#modal");
+  $("#modal-inner").innerHTML = '<div class="dialog-pad"><h2>' + h(title) + '</h2><p class="desc">' + h(description) +
+    '</p><form id="dialog-form"><div class="form-grid">' + formHtml +
+    '</div><div class="form-actions"><button class="btn outline" type="button" id="dialog-cancel">Cancel</button>' +
+    '<button type="submit" class="btn primary">' + h(label) + '</button></div></form></div>';
+  $("#dialog-cancel").onclick = () => dialog.close();
+  $("#dialog-form").onsubmit = async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const saveButton = form.querySelector('[type="submit"]');
+    saveButton.disabled = true;
+    try {
+      await onSubmit(Object.fromEntries(new FormData(form).entries()), form);
+      dialog.close();
+    } catch (error) { toast(error.message); }
+    finally { saveButton.disabled = false; }
+  };
+  dialog.showModal();
+}
+async function allProducts() {
+  const products = [];
+  for (let page = 1; page <= 100; page++) {
+    const response = await api("/admin/products?isActive=true&limit=100&page=" + page);
+    products.push(...response.data);
+    if (page >= response.pagination.pages) break;
+  }
+  state.products = products;
+  return products;
+}
+async function syncAlerts() {
+  if (!state.token || !state.user) return;
+  try {
+    state.alerts = await api("/admin/alerts");
+    const count = state.alerts.length;
+    $("#alert-badge").textContent = count || "";
+    $("#top-alert-count").textContent = count;
+  } catch (_) { /* Keep the last successful count if a temporary API error occurs. */ }
+}
+async function boot() {
+  try {
+    state.user = await api("/admin/auth/me");
+    const [branches, settings] = await Promise.all([api("/admin/branches"), api("/admin/settings")]);
+    state.branches = branches.filter(b => b.isActive);
+    state.settings = settings;
+    $("#login-screen").classList.add("hidden");
+    $("#app").classList.remove("hidden");
+    $("#user-name").textContent = state.user.name;
+    $("#user-role").textContent = state.user.role;
+    $("#brand-logo").src = state.settings.logoUrl || "/assets/hos-placeholder.svg";
+    await syncAlerts();
+    await render();
+  } catch (error) {
+    logout();
+    toast("Sign-in failed: " + error.message);
+  }
+}
+$("#login-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  try {
+    const logged = await api("/admin/auth/login", { method: "POST", body: json({
+      email: String(form.get("email")).trim(), password: String(form.get("password")),
+    }) });
+    state.token = logged.accessToken;
+    sessionStorage.setItem("hos_token", state.token);
+    await boot();
+  } catch (error) { toast(error.message); }
+};
+$("#logout").onclick = logout;
+$("#alert-trigger").onclick = () => navigate("alerts");
+$$("[data-page]").forEach(btn => btn.onclick = () => navigate(btn.dataset.page));
+async function navigate(page) {
+  state.page = page;
+  $("#crumb").textContent = titles[page] || page;
+  $$("[data-page]").forEach(b => b.classList.toggle("active", b.dataset.page === page));
+  await render();
+}
+async function render() {
+  if (!state.user) return;
+  const main = $("#main");
+  main.innerHTML = '<div class="loading">Loading…</div>';
+  try {
+    switch (state.page) {
+      case "checkout": await renderCheckout(); break;
+      case "orders": await renderOrders(); break;
+      case "products": await renderProducts(); break;
+      case "inventory": await renderInventory(); break;
+      case "activity": await renderActivity(); break;
+      case "alerts": await renderAlerts(); break;
+      case "reports": await renderReports(); break;
+      case "staff": await renderStaff(); break;
+      case "settings": await renderSettings(); break;
+      default: await renderOverview();
+    }
+  } catch (error) {
+    main.innerHTML = pageHeader("Unable to load", error.message,
+      button("retry", "Try again", "primary"));
+    $("#main [data-action=retry]").onclick = render;
+    toast(error.message);
+  }
+}
+async function renderOverview() {
+  const [dashboard, pending] = await Promise.all([api("/admin/dashboard/summary"), api("/admin/orders?status=PENDING_PAYMENT&limit=1")]);
+  $("#pending-badge").textContent = pending.pagination.total || "";
+  const low = state.alerts.slice(0, 6);
+  $("#main").innerHTML = pageHeader("Good day, " + state.user.name.split(" ")[0] + ".", "Your shop at a glance. Stock, pending payments and sales update here.",
+    button("new-sale", "New sale", "primary")) +
+    '<div class="stats-grid">' +
+    stat("Available product types", dashboard.products.active) +
+    stat("Units on hand", dashboard.inventory.stockUnits) +
+    stat("Low stock", dashboard.inventory.lowStockItems) +
+    stat("Stock valuation", money(dashboard.inventory.stockValueAtCost)) +
+    '</div><div class="two-col"><section class="panel pad"><div class="section-title"><h2>Low-stock watchlist</h2><button class="btn ghost small-btn" data-action="show-alerts">All alerts →</button></div>' +
+    (low.length ? low.map(a => '<div class="alert-item"><div><strong>' + h(a.product.name) + '</strong><small>' + h(a.branch.name) + ' · ' + h(a.product.sku) +
+    '</small></div><strong>' + h(a.quantityAvailable) + ' left</strong></div>').join("") :
+    '<div class="placeholder-message">All tracked inventory is above its reorder threshold.</div>') +
+    '</section><section class="panel pad"><h2>Orders and payments</h2>' +
+    '<div class="total-row"><span>Pending customer payments</span><strong>' + h(pending.pagination.total) + '</strong></div>' +
+    '<div class="total-row"><span>Recorded paid / fulfilled orders</span><strong>' + h(dashboard.orders.paidOrFulfilled) + '</strong></div>' +
+    '<div class="total-row"><span>Confirmed payments (all time)</span><strong>' + money(dashboard.sales.confirmedPayments) + '</strong></div>' +
+    '<p class="hint">Cash and manually verified bank transfers can be recorded without internet. Card terminal authorisation still depends on your terminal.</p></section></div>';
+  $("#main [data-action=new-sale]").onclick = () => navigate("checkout");
+  $("#main [data-action=show-alerts]").onclick = () => navigate("alerts");
+}
+function stat(label, value) {
+  return '<div class="panel stat"><small>' + h(label) + '</small><strong>' + h(value) + '</strong><span class="meta">Shop inventory</span></div>';
+}
+function branchOptions() { return state.branches.map(b => ({value:b.id,label:b.name + " (" + b.code + ")"})); }
+function productOptions() { return state.products.map(p => ({value:p.id,label:p.name + " · " + p.sku + " · " + money(p.sellingPrice)})); }
+function saveDraft() {
+  const main = $("#main");
+  if (!main.querySelector("#checkout-form")) return;
+  state.orderDraft = {
+    branchId: main.querySelector("#sale-branch").value,
+    customerName: main.querySelector("#client-name").value,
+    customerPhone: main.querySelector("#client-phone").value,
+    discount: main.querySelector("#order-discount").value,
+    discountReason: main.querySelector("#discount-reason").value,
+  };
+}
+function priceFor(item) {
+  const product = state.products.find(p => p.id === item.productId);
+  return Number(item.unitPrice ?? product?.sellingPrice ?? 0);
+}
+function cartTotals() {
+  let base = 0, lineDiscount = 0, adjusted = 0;
+  for (const item of state.cart) {
+    const product = state.products.find(p => p.id === item.productId);
+    const regular = Number(product?.sellingPrice ?? 0);
+    base += item.quantity * regular;
+    adjusted += item.quantity * priceFor(item);
+    lineDiscount += item.quantity * Math.max(0, regular - priceFor(item));
+  }
+  const extraDiscount = Math.max(0, Number(state.orderDraft.discount || 0));
+  return {base, lineDiscount, adjusted, extraDiscount, total:adjusted - extraDiscount};
+}
+async function renderCheckout() {
+  if (!state.branches.length) {
+    $("#main").innerHTML = pageHeader("New sale", "Create your first shop branch before taking orders.") +
+      '<section class="panel pad"><p>No active shop branch is available. Ask the owner to create one.</p></section>';
+    return;
+  }
+  if (!state.products.length) await allProducts();
+  const draft = state.orderDraft;
+  const rows = state.cart.map((item,i) => {
+    const product = state.products.find(p => p.id === item.productId);
+    const actual = priceFor(item);
+    return '<div class="cart-row"><div><strong>' + h(product?.name || "Product") + '</strong><small>' +
+      h(item.quantity) + ' × ' + money(actual) + (item.reason ? ' · ' + h(item.reason) : '') +
+      '</small></div><span class="item-amount">' + money(actual * item.quantity) +
+      '</span><button class="mini-link" type="button" data-remove="' + i + '">Remove</button></div>';
+  }).join("");
+  $("#main").innerHTML = pageHeader("New sale", "Flexible cashier pricing, quantities and stock reservations. Discounts affect this sale only.") +
+    '<div class="checkout-grid"><div class="panel pad"><h2>Add products</h2>' +
+    (state.products.length ? '<form id="add-line"><div class="form-grid">' +
+    selectField("productId", "Product", productOptions(), state.products[0]?.id, 'id="sale-product" class="wide"') +
+    field("quantity", "Quantity (bottles)", "number", 1, 'id="sale-quantity" min="1" step="1" required') +
+    field("unitPrice", "Special unit price (optional)", "number", "", 'id="sale-price" min=".01" step=".01" placeholder="Leave empty for normal price"') +
+    '<div class="wide"><div class="quick-qty"><span class="small muted">Quick quantity</span>' +
+    [1,12,24,30,40].map(q => '<button type="button" data-quick="' + q + '">' + (q===12 ? "Dozen" : q) + '</button>').join("") +
+    '</div></div>' + field("priceAdjustmentReason", "Reason for special price (required if changed)", "text", "") +
+    '</div><div class="form-actions"><button class="btn primary">Add to order</button></div></form>' :
+    '<p class="muted">Create products in the Products section before taking a sale.</p>') +
+    '<div class="section-title" style="margin-top:24px"><h2>Order items (' + state.cart.length + ')</h2></div>' +
+    (rows || '<div class="placeholder-message">Choose products and quantities to get started.</div>') +
+    '</div><div class="panel pad"><h2>Order details</h2><form id="checkout-form"><div class="form-grid">' +
+    selectField("branchId", "Shop branch", branchOptions(), draft.branchId || state.branches[0].id, 'id="sale-branch" class="wide"') +
+    field("customerName", "Customer name (optional)", "text", draft.customerName || "", 'id="client-name"') +
+    field("customerPhone", "Phone (optional)", "tel", draft.customerPhone || "", 'id="client-phone"') +
+    field("discount", "Additional fixed discount (₦)", "number", draft.discount || "0", 'id="order-discount" min="0" step=".01"') +
+    field("discountReason", "Reason for additional discount", "text", draft.discountReason || "", 'id="discount-reason"') +
+    '</div><div class="order-total">' +
+    '<div class="total-row"><span>Catalogue subtotal</span><span id="cart-base">—</span></div>' +
+    '<div class="total-row"><span>Special price savings</span><span id="cart-line-disc">—</span></div>' +
+    '<div class="total-row"><span>Additional discount</span><span id="cart-disc">—</span></div>' +
+    '<div class="total-row big"><span>Total due</span><span id="cart-total">—</span></div></div>' +
+    '<p class="hint">Saving creates a PENDING order and reserves its stock. A receipt prints only after payment is confirmed.</p>' +
+    '<button type="submit" class="btn primary full" ' + (!state.cart.length ? "disabled" : "") + '>Save pending order →</button></form></div></div>';
+  const totals = () => {
+    saveDraft();
+    const t = cartTotals();
+    $("#cart-base").textContent = money(t.base);
+    $("#cart-line-disc").textContent = "−" + money(t.lineDiscount);
+    $("#cart-disc").textContent = "−" + money(t.extraDiscount);
+    $("#cart-total").textContent = money(t.total);
+  };
+  if ($("#add-line")) {
+    $("#add-line").onsubmit = (e) => {
+      e.preventDefault(); saveDraft();
+      const data = Object.fromEntries(new FormData(e.target));
+      const p = state.products.find(p => p.id === data.productId);
+      if (!p) return toast("Choose a valid product");
+      const q = Number(data.quantity);
+      const price = data.unitPrice === "" ? Number(p.sellingPrice) : Number(data.unitPrice);
+      if (!Number.isInteger(q) || q < 1 || price <= 0 || price > Number(p.sellingPrice)) return toast("Check the quantity and selling price");
+      if (price !== Number(p.sellingPrice) && !String(data.priceAdjustmentReason || "").trim()) return toast("Enter a reason for this special price");
+      const existing = state.cart.find(x => x.productId === p.id);
+      if (existing) {
+        if (existing.unitPrice !== price || existing.reason !== String(data.priceAdjustmentReason||"").trim()) return toast("Remove the existing item before changing its price");
+        existing.quantity += q;
+      } else state.cart.push({ productId:p.id,quantity:q,unitPrice:price,reason:String(data.priceAdjustmentReason||"").trim() });
+      renderCheckout();
+    };
+    $$("[data-quick]").forEach(b => b.onclick = () => $("#sale-quantity").value = b.dataset.quick);
+  }
+  $$("[data-remove]").forEach(b => b.onclick = () => { saveDraft();state.cart.splice(Number(b.dataset.remove),1);renderCheckout(); });
+  $("#order-discount").oninput = totals;
+  ["#client-name","#client-phone","#sale-branch","#discount-reason"].forEach(s => $(s).onchange = saveDraft);
+  $("#checkout-form").onsubmit = async (event) => {
+    event.preventDefault(); totals();
+    const t = cartTotals();
+    if (!state.cart.length || t.total < .01) return toast("Enter at least one product with a positive total");
+    if (t.extraDiscount > 0 && !state.orderDraft.discountReason?.trim()) return toast("Enter a reason for the additional discount");
+    const save = event.submitter;save.disabled = true;
+    try {
+      await api("/admin/orders", { method:"POST", body:json({
+        branchId:state.orderDraft.branchId,
+        customerName:state.orderDraft.customerName?.trim() || undefined,
+        customerPhone:state.orderDraft.customerPhone?.trim() || undefined,
+        discount:t.extraDiscount,discountReason:state.orderDraft.discountReason?.trim() || undefined,
+        items:state.cart.map(row => ({
+          productId:row.productId,quantity:row.quantity,unitPrice:row.unitPrice,
+          priceAdjustmentReason:row.reason || undefined,
+        })),
+      }) });
+      state.cart=[];state.orderDraft={};toast("Order saved. Awaiting customer payment.");
+      await syncAlerts();await navigate("orders");
+    } catch(error){toast(error.message);}
+    finally {save.disabled = false;}
+  };
+  totals();
+}
+async function renderOrders() {
+  const response = await api("/admin/orders?limit=100&status=" + encodeURIComponent(state.orderStatus));
+  const orders = response.data;
+  $("#pending-badge").textContent = state.orderStatus === "PENDING_PAYMENT" ? response.pagination.total || "" : $("#pending-badge").textContent;
+  $("#main").innerHTML = pageHeader("Orders", "Unpaid orders reserve stock; paid orders have printable receipts.",
+    button("new-order","New sale","primary")) +
+    '<div class="panel"><div class="toolbar"><button type="button" class="btn ' + (state.orderStatus==="PENDING_PAYMENT"?"primary":"outline") + '" data-status="PENDING_PAYMENT">Pending payment</button>' +
+    '<button type="button" class="btn ' + (state.orderStatus==="PAID"?"primary":"outline") + '" data-status="PAID">Paid</button>' +
+    '<button type="button" class="btn ' + (state.orderStatus==="CANCELLED"?"primary":"outline") + '" data-status="CANCELLED">Cancelled</button>' +
+    '<span class="muted small">' + response.pagination.total + ' orders</span></div><div class="scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Cashier</th><th>Status</th><th>Actions</th></tr></thead><tbody>' +
+    (orders.length ? orders.map(o => '<tr><td><strong>' + h(o.orderNumber) + '</strong><small>' + dateTime(o.createdAt) + '</small></td><td>' +
+      h(o.customer?.fullName || "Walk-in") + '</td><td>' + h(o.items.reduce((s,i)=>s+i.quantity,0)) + ' units</td><td><strong>' +
+      money(o.total) + '</strong><small>' + (Number(o.discount) > 0 ? "Discount " + money(o.discount) : "Regular pricing") + '</small></td><td>' +
+      h(o.createdBy?.name || "Unknown") + '</td><td>' + statusBadge(o.status) + '</td><td><div class="table-actions">' +
+      (o.status==="PENDING_PAYMENT" ? button("pay","Mark paid","primary",'data-id="'+h(o.id)+'"') +
+        button("cancel-order","Cancel","outline",'data-id="'+h(o.id)+'"') :
+        o.receiptNumber ? button("print","Print receipt","outline",'data-id="'+h(o.id)+'"') : "") +
+      button("details","Details","outline",'data-id="'+h(o.id)+'"') +
+      '</div></td></tr>').join("") : empty("No " + state.orderStatus.toLowerCase().replaceAll("_"," ") + " orders yet.",7)) +
+    '</tbody></table></div></div>';
+  $$("[data-status]").forEach(b => b.onclick = () => {state.orderStatus = b.dataset.status;renderOrders();});
+  $("#main [data-action=new-order]").onclick = () => navigate("checkout");
+  $$("[data-action=pay]").forEach(b => b.onclick = () => payOrder(b.dataset.id));
+  $$("[data-action=cancel-order]").forEach(b => b.onclick = () => cancelOrder(b.dataset.id));
+  $$("[data-action=print]").forEach(b => b.onclick = () => printOrder(b.dataset.id));
+  $$("[data-action=details]").forEach(b => b.onclick = () => showOrderDetails(b.dataset.id));
+}
+function payOrder(id) {
+  showDialog("Confirm customer payment",
+    "Only confirm after receiving the full payment. This deducts reserved stock and produces a unique receipt.",
+    selectField("method","Payment method",["CASH","BANK_TRANSFER","CARD","OTHER"].map(x=>({value:x,label:x.replaceAll("_"," ")}))) +
+    field("reference","Transfer / POS reference (optional)") +
+    '<label class="field wide"><span><input type="checkbox" name="verified" required style="min-height:0;margin-right:8px"> I have received and verified the customer payment.</span></label>',
+    async (values) => {
+      const popup = window.open("", "_blank");
+      try {
+        const paid = await api("/admin/orders/" + encodeURIComponent(id) + "/mark-paid", { method:"POST",
+          body:json({method:values.method,reference:values.reference?.trim()||undefined}) });
+        state.orderStatus = "PAID";
+        toast("Payment recorded. Receipt generated.");
+        await syncAlerts();
+        if (popup) writeReceiptWindow(popup, paid);
+        else toast("Payment recorded. Open Paid orders to print the receipt.");
+        await renderOrders();
+      } catch(e) { if (popup) popup.close(); throw e; }
+    }, "Confirm paid & print");
+}
+async function cancelOrder(id) {
+  const reason = window.prompt("Reason for cancelling this unpaid order:");
+  if (!reason || reason.trim().length < 3) return;
+  if (!window.confirm("Cancel order and release its reserved stock?")) return;
+  try {
+    await api("/admin/orders/" + encodeURIComponent(id) + "/cancel", {method:"POST",body:json({reason:reason.trim()})});
+    toast("Order cancelled and stock reservation released.");
+    await syncAlerts();await renderOrders();
+  } catch(e){toast(e.message);}
+}
+async function showOrderDetails(id) {
+  try {
+    const o = await api("/admin/orders/" + encodeURIComponent(id));
+    const rows = o.items.map(i => '<tr><td>' + h(i.productName) + '<small>' + h(i.sku) + '</small></td><td>' + i.quantity +
+      '</td><td>' + money(i.listedUnitPrice) + '</td><td>' + money(i.unitPrice) +
+      '<small>' + h(i.priceAdjustmentReason||"") + '</small></td><td>' + money(i.lineTotal) + '</td></tr>').join("");
+    showDialog("Order details · " + o.orderNumber, "Created " + dateTime(o.createdAt) + " by " + (o.createdBy?.name||"staff"),
+      '<div class="wide scroll"><table><thead><tr><th>Product</th><th>Qty</th><th>Regular</th><th>Sold at</th><th>Line total</th></tr></thead><tbody>' +
+      rows + '</tbody></table></div>' +
+      '<p class="wide"><strong>Subtotal:</strong> ' + money(o.subtotal) +
+      ' · <strong>Discounts:</strong> ' + money(o.discount) +
+      ' · <strong>Amount due:</strong> ' + money(o.total) + '</p>' +
+      '<p class="wide muted">Reason for additional discount: ' + h(o.discountReason||"None") + '</p>',
+      async()=>{}, "Close");
+  } catch(e){toast(e.message);}
+}
+async function printOrder(id) {
+  const popup = window.open("", "_blank");
+  try {
+    const receipt = await api("/admin/orders/" + encodeURIComponent(id) + "/receipt");
+    if (popup) writeReceiptWindow(popup,receipt);
+    else toast("Please allow receipt pop-ups to print.");
+  } catch(e){if(popup)popup.close();toast(e.message);}
+}
+function writeReceiptWindow(popup, receipt) {
+  const s = receipt.receiptBrand || state.settings || {};
+  let logo = s.logoUrl || "/assets/hos-placeholder.svg";
+  if (logo.startsWith("/assets/")) logo = location.origin + logo;
+  if (!logo.startsWith("data:image/") && !logo.startsWith(location.origin + "/assets/")) logo = location.origin + "/assets/hos-placeholder.svg";
+  const products = receipt.items.map(i => '<tr><td>' + h(i.productName) + '<small>' + h(i.sku) + '</small><small>' +
+    h(i.quantity) + ' × ' + money(i.unitPrice) + '</small></td><td>' + money(i.lineTotal) + '</td></tr>').join("");
+  const method = receipt.payments?.find(p => p.status === "CONFIRMED")?.method || "—";
+  const markup = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Receipt ' + h(receipt.receiptNumber) +
+    '</title><style>@page{size:80mm auto;margin:4mm}*{box-sizing:border-box}body{font:12px/1.45 Arial,sans-serif;width:72mm;margin:0 auto;color:#111}.center{text-align:center}img{max-width:55mm;max-height:22mm;object-fit:contain}h2{font-size:15px;letter-spacing:1px;margin:3px 0}.sub{font-size:10px;color:#555}hr{border:0;border-top:1px dashed #777;margin:11px 0}.row{display:flex;justify-content:space-between;gap:8px;margin:4px 0}table{width:100%;border-collapse:collapse}td{text-align:left;padding:7px 0;vertical-align:top;border-bottom:1px dotted #aaa}td:last-child{text-align:right;white-space:nowrap}small{display:block;color:#555}.total{font-size:16px;font-weight:800}.paid{border:1px solid #333;display:inline-block;padding:3px 13px;font-weight:bold;letter-spacing:2px;margin:10px}.foot{font-size:11px;margin:15px 0}@media screen{body{padding:18px;box-shadow:0 0 12px #ddd;margin:20px auto;background:white}}@media print{body{padding:0;box-shadow:none}}</style></head><body>' +
+    '<div class="center"><img src="' + h(logo) + '" alt="House of Scent logo"><h2>' + h(s.shopName || "House of Scent") +
+    '</h2><div class="sub">' + h(s.address || "") + '</div><div class="sub">' + h(s.city || "") + ' · ' + h(s.phone || "") +
+    '</div><div class="paid">PAID</div></div><hr>' +
+    '<div class="row"><span>Receipt</span><strong>' + h(receipt.receiptNumber) + '</strong></div>' +
+    '<div class="row"><span>Date</span><span>' + h(dateTime(receipt.paidAt)) + '</span></div>' +
+    '<div class="row"><span>Order</span><span>' + h(receipt.orderNumber) + '</span></div>' +
+    '<div class="row"><span>Cashier</span><span>' + h(receipt.createdBy?.name || "Staff") + '</span></div>' +
+    '<div class="row"><span>Payment</span><span>' + h(method.replaceAll("_", " ")) + '</span></div><hr>' +
+    '<table><tbody>' + products + '</tbody></table><hr>' +
+    '<div class="row"><span>Original subtotal</span><span>' + money(receipt.subtotal) + '</span></div>' +
+    '<div class="row"><span>Total discounts</span><span>−' + money(receipt.discount) + '</span></div>' +
+    '<div class="row total"><span>TOTAL PAID</span><span>' + money(receipt.total) + '</span></div><hr>' +
+    '<p class="center foot">' + h(s.footerText || "Thank you for shopping with us.") + '</p>' +
+    '<p class="center sub">House of Scent · Official shop receipt</p>' +
+    '<script>window.onload=function(){setTimeout(function(){window.focus();window.print()},500)};<\/script></body></html>';
+  popup.document.open();
+  popup.document.write(markup);
+  popup.document.close();
+}
+
+
+async function renderProducts() {
+  const [products, categories] = await Promise.all([allProducts(), api("/admin/categories")]);
+  const items = products.map(p => '<tr><td><strong>' + h(p.name) + '</strong><small>' + h(p.brand || "") + ' · ' +
+    h(p.sizeMl ? p.sizeMl + "ml" : p.type) + '</small></td><td>' + h(p.sku) + '</td><td>' +
+    h(p.category?.name || "Uncategorised") + '</td><td>' + money(p.costPrice) + '</td><td>' +
+    money(p.sellingPrice) + '</td><td>' + statusBadge(p.isActive ? "ACTIVE" : "ARCHIVED") +
+    '</td><td>' + (allowedEdit() ? button("edit-product", "Edit", "outline", 'data-id="'+h(p.id)+'"') : "") +
+    '</td></tr>').join("");
+  $("#main").innerHTML = pageHeader("Products", "Central catalogue for fragrances and shop inventory.",
+    allowedEdit() ? button("add-category", "New category") + button("add-product", "Add product", "primary") : "") +
+    '<div class="panel"><div class="toolbar"><input id="product-search" type="search" placeholder="Filter name or SKU…" aria-label="Filter products">' +
+    '<span class="muted small">' + products.length + ' active products · ' + categories.length + ' categories</span></div>' +
+    '<div class="scroll"><table><thead><tr><th>Product</th><th>SKU</th><th>Category</th><th>Cost</th><th>Selling price</th><th>Status</th><th>Action</th></tr></thead>' +
+    '<tbody id="product-list">' + (items || empty("No products added yet.",7)) + '</tbody></table></div></div>';
+  $("#product-search").oninput = () => {
+    const q = $("#product-search").value.trim().toLowerCase();
+    $$("#product-list tr").forEach(tr => tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none");
+  };
+  if (allowedEdit()) {
+    $("#main [data-action=add-product]").onclick = () => productDialog(null, categories);
+    $("#main [data-action=add-category]").onclick = () => {
+      showDialog("New product category", "Organise your perfumes, sprays, diffusers and more.",
+        field("name", "Category name", "text", "", 'required') +
+        field("description", "Description (optional)"),
+        async d => {
+          await api("/admin/categories", {method:"POST",body:json(d)});
+          toast("Category created");await renderProducts();
+        });
+    };
+    $$("[data-action=edit-product]").forEach(b => b.onclick =
+      () => productDialog(products.find(p => p.id === b.dataset.id), categories));
+  }
+}
+function productDialog(product, categories) {
+  const p = product || {};
+  showDialog(product ? "Edit product" : "Add product",
+    "Each size or variant should have its own SKU and stock quantity.",
+    field("name", "Product name", "text", p.name || "", "required") +
+    field("sku", "Unique SKU", "text", p.sku || "", "required") +
+    selectField("type", "Product type", ["PERFUME","DIFFUSER","BODY_SPRAY","HOME_FRAGRANCE","OTHER"].map(x=>({value:x,label:x.replaceAll("_"," ")})),p.type || "PERFUME") +
+    selectField("categoryId","Category",[{value:"",label:"No category"},...categories.filter(c=>c.isActive).map(c=>({value:c.id,label:c.name}))],p.categoryId||"") +
+    field("brand","Brand","text",p.brand||"") +
+    field("sizeMl","Size in ml (optional)","number",p.sizeMl||"", 'min="1" step="1"') +
+    field("barcode","Barcode (optional)","text",p.barcode||"") +
+    field("sellingPrice","Selling price (₦)","number",p.sellingPrice||"", 'min=".01" step=".01" required') +
+    field("costPrice","Cost price (₦)","number",p.costPrice??"", 'min="0" step=".01"') +
+    '<label class="field wide">Description<textarea name="description" maxlength="2000">' + h(p.description||"") + '</textarea></label>',
+    async data => {
+      const dto={
+        sku:data.sku.trim(),name:data.name.trim(),type:data.type,
+        categoryId:data.categoryId||undefined,
+        brand:data.brand?.trim()||undefined,sizeMl:data.sizeMl?Number(data.sizeMl):undefined,
+        barcode:data.barcode?.trim()||undefined,
+        costPrice:data.costPrice===""?undefined:Number(data.costPrice),
+        sellingPrice:Number(data.sellingPrice),
+        description:data.description?.trim()||undefined,
+      };
+      await api(product?"/admin/products/"+encodeURIComponent(product.id):"/admin/products",{
+        method:product?"PATCH":"POST",body:json(dto),
+      });
+      toast(product?"Product updated":"Product created");
+      await allProducts();await renderProducts();
+    },product?"Update product":"Create product");
+}
+async function loadInventory() {
+  const rows=[];
+  for(let page=1;page<=100;page++){
+    const r=await api("/admin/inventory?limit=100&page="+page);
+    rows.push(...r.data);
+    if(page>=r.pagination.pages)break;
+  }
+  return rows;
+}
+async function renderInventory() {
+  const rows=await loadInventory();
+  $("#main").innerHTML = pageHeader("Inventory", "Track bottles by branch, record deliveries and adjust quantities.",
+    button("stock-in", "Stock in", "primary") + button("stock-out","Stock out") +
+    (allowedEdit()?button("adjust", "Adjustment"):"")) +
+    '<div class="panel"><div class="toolbar"><input id="inventory-search" type="search" placeholder="Filter product or branch…">' +
+    '<span class="muted small">Available = on hand − reserved</span></div><div class="scroll"><table><thead><tr>' +
+    '<th>Product</th><th>Branch</th><th>On hand</th><th>Reserved</th><th>Available</th><th>Reorder at</th><th>Status</th><th>Action</th></tr></thead><tbody id="inventory-list">' +
+    (rows.length ? rows.map(r => '<tr><td><strong>' + h(r.product.name) + '</strong><small>' + h(r.product.sku) +
+    '</small></td><td>' + h(r.branch.name) + '</td><td>' + h(r.quantityOnHand) + '</td><td>' + h(r.quantityReserved) +
+    '</td><td><strong>' + h(r.quantityAvailable) + '</strong></td><td>' + h(r.reorderLevel) +
+    '</td><td>' + statusBadge(r.quantityAvailable<=r.reorderLevel?"LOW":"HEALTHY") + '</td><td>' +
+    (allowedEdit()?button("threshold","Set threshold","outline",'data-product="'+h(r.productId)+'" data-branch="'+h(r.branchId)+'" data-reorder="'+h(r.reorderLevel)+'"'):"") +
+    '</td></tr>').join("") : empty("No stock recorded yet. Add a product and receive its first delivery.",8)) +
+    '</tbody></table></div></div>';
+  $("#main [data-action=stock-in]").onclick = () => stockDialog("stock-in");
+  $("#main [data-action=stock-out]").onclick = () => stockDialog("stock-out");
+  if (allowedEdit()) $("#main [data-action=adjust]").onclick = () => stockDialog("adjustments");
+  $("#inventory-search").oninput = () => {
+    const q=$("#inventory-search").value.toLowerCase();
+    $$("#inventory-list tr").forEach(tr=>tr.style.display=tr.textContent.toLowerCase().includes(q)?"":"none");
+  };
+  $$("[data-action=threshold]").forEach(b => b.onclick = () => {
+    showDialog("Reorder alert threshold", "All shop users will see an alert once the available quantity reaches this number.",
+      field("reorderLevel","Notify at this quantity","number",b.dataset.reorder,'min="0" step="1" required'),
+      async d=>{
+        await api("/admin/inventory/reorder-level",{method:"POST",body:json({
+          productId:b.dataset.product,branchId:b.dataset.branch,reorderLevel:Number(d.reorderLevel),
+        })});
+        toast("Reorder threshold updated");await syncAlerts();await renderInventory();
+      });
+  });
+}
+async function stockDialog(kind) {
+  if(!state.products.length)await allProducts();
+  if(!state.products.length || !state.branches.length) return toast("Create a product and a shop branch first.");
+  const isAdjustment=kind==="adjustments";
+  showDialog(isAdjustment?"Stock adjustment":kind==="stock-in"?"Stock delivery":"Stock-out",
+    isAdjustment?"Positive adds stock; negative removes stock. A reason is required.":"Every stock movement is recorded with your staff identity.",
+    selectField("productId","Product",productOptions()) +
+    selectField("branchId","Branch",branchOptions(),state.user.branchId||state.branches[0].id) +
+    field(isAdjustment?"quantityChange":"quantity",isAdjustment?"Quantity change (e.g. -2)":"Number of bottles","number",isAdjustment?"-1":"1",
+      isAdjustment?'required step="1"':'required min="1" step="1"') +
+    field("note",isAdjustment?"Reason for adjustment":"Note (optional)","text","",isAdjustment?'required minlength="3"':""),
+    async d=>{
+      const payload={productId:d.productId,branchId:d.branchId,note:d.note?.trim()||undefined,
+        ...(isAdjustment?{quantityChange:Number(d.quantityChange)}:{quantity:Number(d.quantity)})};
+      await api("/admin/inventory/"+kind,{method:"POST",body:json(payload)});
+      toast("Stock movement saved and logged.");await syncAlerts();await renderInventory();
+    },"Save stock movement");
+}
+async function renderAlerts() {
+  const history=await api("/admin/alerts?history=true");
+  const active=state.alerts;
+  $("#main").innerHTML=pageHeader("Stock alerts","Every cashier and owner sees low-stock warnings on the shop network.",
+    button("refresh-alerts","Refresh","outline")) +
+    '<div class="panel pad"><div class="section-title"><h2>Currently low (' + active.length + ')</h2><span class="badge warn">Available ≤ reorder level</span></div>' +
+    (active.length ? active.map(a => '<div class="alert-item"><div><strong>' + h(a.product.name) + '</strong><small>' + h(a.product.sku) +
+      ' · ' + h(a.branch.name) + ' · Alert created ' + dateTime(a.createdAt) + '</small></div><div style="text-align:right"><strong>' +
+      h(a.quantityAvailable) + ' left</strong><small>Threshold ' + h(a.reorderLevel) + '</small></div></div>').join("") :
+      '<p class="placeholder-message">No active low-stock alerts.</p>') +
+    '</div><div class="panel pad" style="margin-top:18px"><h2>Alert history</h2><div class="scroll"><table><thead><tr><th>Product</th><th>Shop</th><th>Raised</th><th>Resolved</th><th>Status</th></tr></thead><tbody>' +
+    (history.length ? history.map(a => '<tr><td>' + h(a.product.name) + '<small>' + h(a.product.sku) +
+      '</small></td><td>' + h(a.branch.name) + '</td><td>' + dateTime(a.createdAt) +
+      '</td><td>' + dateTime(a.resolvedAt) + '</td><td>' + statusBadge(a.isActive?"LOW":"RESOLVED") + '</td></tr>').join("") :
+      empty("No alert history yet.",5)) + '</tbody></table></div></div>';
+  $("#main [data-action=refresh-alerts]").onclick=async()=>{await syncAlerts();renderAlerts();};
+}
+async function renderReports() {
+  const period=state.reportPeriod, date=state.reportDate;
+  const report=await api("/admin/reports/sales?period="+encodeURIComponent(period)+"&date="+encodeURIComponent(date));
+  state.lastReport=report;
+  const t=report.totals;
+  $("#main").innerHTML=pageHeader("Sales reports","Local sales insights, cashier performance and discounts. Dates use Lagos time.",
+    button("export-report","Export CSV")+button("print-report","Print report","primary")) +
+    '<div class="panel pad" style="margin-bottom:18px"><div class="toolbar-sm">' +
+    '<label class="field">Period<select id="report-period"><option value="daily"' + (period==="daily"?" selected":"") + '>Daily</option><option value="weekly"' +
+    (period==="weekly"?" selected":"") + '>Weekly</option><option value="monthly"' + (period==="monthly"?" selected":"") + '>Monthly</option></select></label>' +
+    '<label class="field">Choose date<input id="report-date" type="date" value="' + h(date) + '"></label>' +
+    '<span class="muted small">Reporting range: ' + h(report.fromDate) + ' to ' + h(report.toDateExclusive) + ' (exclusive)</span></div></div>' +
+    '<div class="report-grid">' + stat("Net sales",money(t.netSales)) + stat("Paid orders",t.paidOrders) +
+    stat("Units sold",t.unitsSold) + stat("Discounts granted",money(t.discounts)) + '</div>' +
+    '<div class="two-col" style="margin-top:18px"><section class="panel pad"><h2>Cashier sales</h2><div class="scroll"><table><thead><tr><th>Cashier</th><th>Orders</th><th>Sales</th><th>Discounts</th></tr></thead><tbody>' +
+    (report.byCashier.length ? report.byCashier.map(c => '<tr><td>' + h(c.name) + '</td><td>' + c.orders +
+      '</td><td>' + money(c.revenue) + '</td><td>' + money(c.discounts) + '</td></tr>').join("") : empty("No paid orders in this period.",4)) +
+    '</tbody></table></div></section><section class="panel pad"><h2>Payment methods</h2><div class="scroll"><table><thead><tr><th>Method</th><th>Paid total</th></tr></thead><tbody>' +
+    (report.byPaymentMethod.length ? report.byPaymentMethod.map(p => '<tr><td>' + h(p.method.replaceAll("_"," ")) +
+      '</td><td>' + money(p.amount) + '</td></tr>').join("") : empty("No payments in this period.",2)) +
+    '</tbody></table></div><p class="hint">Gross sales: ' + money(t.grossSales) + ' · Pending orders created this period: ' + h(t.pendingOrders) +
+    ' · Average order: ' + money(t.averageOrderValue) + '</p></section></div>' +
+    '<section class="panel pad" style="margin-top:18px"><h2>Best-selling products</h2><div class="scroll"><table><thead><tr><th>Product</th><th>Units</th><th>Revenue before order-wide discounts</th></tr></thead><tbody>' +
+    (report.topProducts.length ? report.topProducts.map(p => '<tr><td>' + h(p.name) + '<small>' + h(p.sku) + '</small></td><td>' +
+      p.units + '</td><td>' + money(p.revenue) + '</td></tr>').join("") : empty("No products sold in this period.",3)) +
+    '</tbody></table></div></section>';
+  $("#report-period").onchange=()=>{state.reportPeriod=$("#report-period").value;renderReports();};
+  $("#report-date").onchange=()=>{state.reportDate=$("#report-date").value||today();renderReports();};
+  $("#main [data-action=print-report]").onclick=()=>window.print();
+  $("#main [data-action=export-report]").onclick=exportReport;
+}
+function exportReport(){
+  const r=state.lastReport;if(!r)return;
+  const rows=[
+    ["House of Scent — "+r.period+" sales report"],
+    ["Range",r.fromDate,r.toDateExclusive],
+    ["Gross sales",r.totals.grossSales],
+    ["Discounts",r.totals.discounts],
+    ["Net sales",r.totals.netSales],
+    ["Paid orders",r.totals.paidOrders],
+    ["Units sold",r.totals.unitsSold],
+    [],
+    ["Cashier","Orders","Revenue","Discounts"],
+    ...r.byCashier.map(x=>[x.name,x.orders,x.revenue,x.discounts]),
+    [],
+    ["Product","SKU","Units","Revenue"],
+    ...r.topProducts.map(x=>[x.name,x.sku,x.units,x.revenue]),
+  ];
+  const csv=rows.map(row=>row.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(",")).join("\r\n");
+  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});const link=document.createElement("a");
+  const url=URL.createObjectURL(blob);link.href=url;link.download="house-of-scent-sales-"+r.period+"-"+r.fromDate+".csv";
+  document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),500);
+}
+async function renderStaff() {
+  if(state.user.role==="STAFF"){
+    $("#main").innerHTML=pageHeader("Staff","Staff account management is restricted to the owner and management.");
+    return;
+  }
+  const users=await api("/admin/users");
+  $("#main").innerHTML=pageHeader("Staff","Manage individual accounts. Every stock movement and sale is attributed to a user.",
+    globalAdmin()?button("add-staff","Add staff","primary"):"") +
+    '<div class="panel"><div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Branch</th><th>Status</th><th>Action</th></tr></thead><tbody>' +
+    (users.length?users.map(u=>'<tr><td><strong>'+h(u.name)+'</strong></td><td>'+h(u.email)+'</td><td>'+
+    statusBadge(u.role)+'</td><td>'+h(state.branches.find(b=>b.id===u.branchId)?.name||"All branches")+'</td><td>'+
+    statusBadge(u.isActive?"ACTIVE":"INACTIVE")+'</td><td>' + (globalAdmin() && u.role!=="OWNER" && !(state.user.role==="ADMIN"&&u.role==="ADMIN") ? button("edit-staff","Manage","outline",'data-id="'+h(u.id)+'"') : "") + '</td></tr>').join(""):empty("No staff accounts found.",6))+'</tbody></table></div></div>';
+  if(globalAdmin())$("[data-action=edit-staff]").forEach(b=>b.onclick=()=>{
+    const u=users.find(x=>x.id===b.dataset.id); if(!u)return;
+    const roles=state.user.role==="OWNER"?["ADMIN","MANAGER","STAFF"]:["MANAGER","STAFF"];
+    showDialog("Manage staff · "+u.name,"Change access, disable an account or reset a temporary password.",
+      field("name","Full name","text",u.name,"required")+
+      selectField("role","Role",roles.map(x=>({value:x,label:x})),u.role)+
+      selectField("branchId","Assigned branch",[{value:"",label:"Keep existing / no branch"},...branchOptions()],u.branchId||"")+
+      selectField("isActive","Account status",[{value:"true",label:"Active"},{value:"false",label:"Disabled"}],String(u.isActive))+
+      field("password","New password (leave blank to keep current)","password","","minlength='12'"),
+      async d=>{
+        await api("/admin/users/"+encodeURIComponent(u.id),{method:"PATCH",body:json({
+          name:d.name.trim(),role:d.role,isActive:d.isActive==="true",
+          ...(d.branchId?{branchId:d.branchId}:{}),
+          ...(d.password?{password:d.password}:{}),
+        })});
+        toast("Staff permissions updated.");await renderStaff();
+      },"Save staff changes");
+  });
+  if(globalAdmin())$("#main [data-action=add-staff]").onclick=()=>{
+    const roles=state.user.role==="OWNER"?["ADMIN","MANAGER","STAFF"]:["MANAGER","STAFF"];
+    showDialog("Add staff account","Staff must have their own account. Managers and cashiers need a branch.",
+      field("name","Full name","text","","required") +
+      field("email","Email","email","","required") +
+      field("password","Temporary password (min 10 characters)","password","","required minlength='10'") +
+      selectField("role","Role",roles.map(x=>({value:x,label:x}))) +
+      selectField("branchId","Assigned branch",[{value:"",label:"All branches (admin only)"},...branchOptions()]),
+      async d=>{
+        await api("/admin/users",{method:"POST",body:json({
+          name:d.name,email:d.email,password:d.password,role:d.role,branchId:d.branchId||undefined,
+        })});
+        toast("Staff account created.");await renderStaff();
+      },"Create staff account");
+  };
+}
+async function renderSettings() {
+  const s=state.settings=await api("/admin/settings");
+  const canEdit=globalAdmin();
+  $("#main").innerHTML=pageHeader("Business settings","Edit the details on every new receipt. Paid receipts retain their original branding.") +
+    '<div class="two-col"><section class="panel pad"><h2>Receipt identity</h2>' +
+    '<form id="settings-form"><div class="form-grid">' +
+    field("shopName","Business name","text",s.shopName,"required") +
+    field("phone","Shop telephone","text",s.phone,"required") +
+    field("address","Full shop address","text",s.address,'required class="wide"') +
+    field("city","Location / city","text",s.city,"required") +
+    field("footerText","Receipt footer message","text",s.footerText) +
+    '<label class="field wide">Change logo (PNG, JPEG or WebP, maximum 500 KB)<input id="logo-file" type="file" accept="image/png,image/jpeg,image/webp" '+
+    (canEdit?"":'disabled')+'></label></div>' +
+    (canEdit?'<div class="form-actions"><button class="btn primary">Save business details</button></div>':
+    '<p class="hint">Only the owner or an administrator can change receipt branding.</p>') +
+    '</form></section><section class="panel pad"><h2>Current receipt header</h2><img class="logo-preview" src="'+h(s.logoUrl)+
+    '" alt="Shop logo"><h3>'+h(s.shopName)+'</h3><p class="muted">'+h(s.address)+'<br>'+h(s.city)+' · '+h(s.phone)+'</p>' +
+    '<p class="hint">The initial address and logo are demonstrations. Replace them here before using customer receipts.</p></section></div>';
+  if(!canEdit){$$("#settings-form input").forEach(x=>x.disabled=true);return;}
+  $("#settings-form").onsubmit=async event=>{
+    event.preventDefault();
+    const form=event.currentTarget;
+    const d=Object.fromEntries(new FormData(form).entries());
+    const file=$("#logo-file").files[0];
+    let logoUrl;
+    if(file){
+      if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>500000) return toast("Use a PNG, JPEG or WebP logo smaller than 500 KB.");
+      logoUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error("Could not load logo"));reader.readAsDataURL(file);});
+    }
+    const submit=form.querySelector("button[type=submit]");submit.disabled=true;
+    try{
+      state.settings=await api("/admin/settings",{method:"PATCH",body:json({
+        shopName:d.shopName?.trim(),phone:d.phone?.trim(),city:d.city?.trim(),
+        address:d.address?.trim(),footerText:d.footerText?.trim(),...(logoUrl?{logoUrl}:{})
+      })});
+      $("#brand-logo").src=state.settings.logoUrl;
+      toast("Business settings updated. Future receipts use the new details.");await renderSettings();
+    }catch(error){toast(error.message);}finally{submit.disabled=false;}
+  };
+}
+setInterval(async()=>{
+  if(!state.user)return;
+  const before=state.alerts.length;
+  await syncAlerts();
+  if(state.page==="alerts"&&before!==state.alerts.length)await renderAlerts();
+},15000);
+if(state.token)boot();
+
+
+async function renderActivity(){
+  const res=await api("/admin/inventory/movements?limit=100");
+  const history=res.data;
+  $("#main").innerHTML=pageHeader("Activity log",
+    "Every stock movement is attributed to a staff member, with a time, quantity and reason.",
+    button("refresh-activity","Refresh","outline"))+
+    '<div class="panel"><div class="toolbar"><input id="activity-search" type="search" placeholder="Search cashier, product or movement...">' +
+    '<span class="muted small">Showing '+history.length+' of '+res.pagination.total+' movements</span></div>'+
+    '<div class="scroll"><table><thead><tr><th>Time</th><th>Performed by</th><th>Product</th><th>Location</th><th>Action</th><th>Change</th><th>Balance after</th><th>Note</th></tr></thead><tbody id="activity-table">'+
+    (history.length?history.map(x=>'<tr><td class="nowrap">'+dateTime(x.createdAt)+'</td><td>'+
+      h(x.createdBy?.name||"System")+'</td><td><strong>'+h(x.product.name)+'</strong><small>'+h(x.product.sku)+
+      '</small></td><td>'+h(x.branch.name)+'</td><td>'+statusBadge(x.type)+'</td><td>'+
+      (x.quantityChange>0?"+":"")+h(x.quantityChange)+'<small>Reserved '+(x.quantityReservedChange>0?"+":"")+h(x.quantityReservedChange)+
+      '</small></td><td>'+h(x.quantityOnHandAfter)+'</td><td>'+h(x.note||"—")+'</td></tr>').join("") :
+      empty("No recorded stock changes yet.",8))+'</tbody></table></div></div>';
+  $("#activity-search").oninput=()=>{
+    const q=$("#activity-search").value.toLowerCase();
+    $$("#activity-table tr").forEach(r=>r.style.display=r.textContent.toLowerCase().includes(q)?"":"none");
+  };
+  $("#main [data-action=refresh-activity]").onclick=renderActivity;
+}

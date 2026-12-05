@@ -1,14 +1,13 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: house-of-scent-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-hos}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hos_dev_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-house_of_scent}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - house_of_scent_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -16,6 +15,53 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-hos}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGDATABASE: ${POSTGRES_DB:-house_of_scent}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backups:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command: |
+      set -eu
+      set -o pipefail
+      mkdir -p /backups
+      sleep 300
+      while true; do
+        file="/backups/house_of_scent_$(date +%Y%m%d_%H%M%S).sql.gz"
+        if pg_dump --no-owner --no-privileges | gzip -c > "$file"; then
+          echo "House of Scent backup saved: $file"
+          find /backups -type f -name 'house_of_scent_*.sql.gz' -mtime +29 -delete
+        else
+          rm -f "$file"
+          echo "House of Scent backup failed" >&2
+        fi
+        sleep 86400
+      done
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-hos}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-house_of_scent}?schema=public"
+      JWT_SECRET: ${JWT_SECRET:?Set a random 32-plus character JWT_SECRET in .env}
+      JWT_EXPIRES_IN_SECONDS: ${JWT_EXPIRES_IN_SECONDS:-28800}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      BOOTSTRAP_OWNER_NAME: ${BOOTSTRAP_OWNER_NAME:-}
+      BOOTSTRAP_OWNER_EMAIL: ${BOOTSTRAP_OWNER_EMAIL:-}
+      BOOTSTRAP_OWNER_PASSWORD: ${BOOTSTRAP_OWNER_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${SHOP_BIND_IP:-0.0.0.0}:${SHOP_PORT:-3000}:3000"
 volumes:
   house_of_scent_postgres_data:

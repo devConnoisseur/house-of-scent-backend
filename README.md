@@ -1,99 +1,72 @@
-# House of Scent Backend
+# House of Scent — Offline-capable shop inventory and sales
 
-Backend API for the House of Scent online store, inventory management, physical-shop POS, payments, receipts and reporting.
+An internal, local-network retail application: all four shop laptops use a browser to connect to one shop PC hosting **NestJS + PostgreSQL**. Internet is not required for normal cash sales, manually verified transfer receipts, stock alerts and reports.
 
-## Stack
+Customer storefront, public checkout and payment-gateway integration are deliberately out of scope.
 
-- NestJS + TypeScript
-- PostgreSQL
-- Prisma ORM
-- Jest
-- Swagger / OpenAPI
-- Docker Compose for local PostgreSQL
+## Available features
 
-## Current milestone
+- **Staff accounts:** OWNER, ADMIN, MANAGER and STAFF roles. One-time owner bootstrap.
+- **Catalogue:** perfume, diffuser, body spray and other products; size variants get their own SKUs; categories, prices and product images.
+- **Inventory:** stock-in, stock-out and manual adjustments; separate branch balances; reserved stock; every movement attributed to a staff account.
+- **Sales:** every cashier can create a pending order, enter quantity (including 12, 30 or 40), offer a one-off unit price, apply a fixed discount and record the reason. Catalogue price remains unchanged.
+- **Order lifecycle:** creating an unpaid shop order reserves stock. Marking it PAID after verifying the payment removes reserved units from on-hand exactly once. Cancelling an unpaid order releases reservations.
+- **Receipts:** unique number, cashier, timestamp, item quantities and prices, discounts, payment method, logo, address, city and phone. The logo and contact info are editable in Business settings. Paid receipts retain the branding snapshot from payment time.
+- **Printing:** receipt launches the browser's native print dialog with an 80mm thermal layout. Choose your installed USB or network printer. Automatic silent printing depends on explicit browser/kiosk and printer configuration; not performed by the API.
+- **Stock alerts:** persistent alerts created when available stock reaches/breaches its reorder level. Owner/admin see all branches; each cashier sees their branch. Browser polls the LAN server every 15 seconds; alerts resolve after restocking or cancellation.
+- **Reports:** daily, weekly and monthly confirmed sales (Africa/Lagos dates), discounts, quantities, payment-method and cashier breakdowns, top products. Print or download CSV.
+- **Owner visibility:** cashier attribution, discount reasons, stock movements and sales summaries.
 
-**Milestone 0 — project foundation**
+### Important limits
 
-- NestJS application bootstrap
-- Global request validation
-- API version prefix (`/api/v1`)
-- Swagger documentation (`/docs`)
-- PostgreSQL connection through Prisma
-- Liveness and readiness endpoints
-- Initial commerce and inventory data model
+Bank transfers are marked paid only after a staff member has manually verified receipt of funds. Internet-free operation **does not** independently verify transfers or authorise card payments. No refunds, credit terms, unattended direct printer spooler or complete login audit yet. No public internet exposure is recommended.
 
-Business modules will be implemented incrementally after the foundation is reviewed and tested.
+## Run the entire shop system on one PC (Docker Desktop)
 
-## Core business rules
+1. Install Docker Desktop and Git on the **server computer** (or Docker Engine + Compose on Linux).
+2. Clone the inventory branch, or use it after merging:
+   `git clone https://github.com/devConnoisseur/house-of-scent-backend.git`
+   `cd house-of-scent-backend`
+   `git switch feat/inventory-mvp-20261205`
+3. Copy `.env.example` to `.env`. Set different, strong values for `POSTGRES_PASSWORD` and `JWT_SECRET` (at least 32 random characters). Configure `BOOTSTRAP_OWNER_NAME`, `BOOTSTRAP_OWNER_EMAIL`, `BOOTSTRAP_OWNER_PASSWORD` for the first owner.
+4. Start with `docker compose up -d --build`. The application runs migrations on startup.
+5. Create the one-time owner: `docker compose exec app npm run admin:bootstrap-owner`.
+6. Open `http://localhost:3000` in a browser. Swagger is `http://localhost:3000/docs`.
+7. Owner creates the shop branch, staff users, products and initial stock.
+8. **Owner must replace the demonstration logo, address and phone** under Business settings before printing real customer receipts.
 
-1. Online orders and in-store POS sales use the same product and inventory records.
-2. A product can belong to a category and has a SKU, product type, cost price and selling price.
-3. Inventory is tracked per branch, allowing the system to start with one shop and support more branches later.
-4. Pending orders can reserve stock so the same units are not sold twice.
-5. Stock on hand is reduced only when payment is confirmed and the sale is finalized.
-6. A receipt is issued only after payment confirmation.
-7. Stock adjustments, restocks, sales, returns, reservations and damage must create an auditable stock movement.
-8. Profit reporting depends on capturing the product cost price as well as the selling price.
+On the other three laptops (same Wi-Fi), open `http://SERVER_LAN_IP:3000`. They need only a browser, not Git, source code, Docker or a database. Give the server a DHCP reservation/static LAN address, leave it powered on, allow inbound TCP 3000 **only on the private LAN**, and do not forward the port through the router. Keep PostgreSQL bound to 127.0.0.1 on the shop server.
 
-These rules will be enforced in transactional service methods, not by trusting values sent by the browser.
+Do not use a personal laptop that may sleep or leave the building as the always-on server. A dedicated PC and UPS are recommended.
 
-## Getting started
+## Routine backups
 
-### 1. Install dependencies
+The `backup` container automatically saves a compressed PostgreSQL snapshot to `./backups` about five minutes after startup and every 24 hours thereafter. It retains about 30 days of snapshots. The folder persists on the shop PC outside the database volume. Monitor `docker compose logs backup` and make periodic encrypted/offsite copies; a single-PC backup does not protect against total disk failure.
 
-```bash
-npm install
-```
+On-demand backup to a local folder: `bash scripts/backup-shop.sh` (macOS/Linux). On Windows, run the same `docker compose exec -T postgres pg_dump` command through a scheduled PowerShell script or WSL. Automatic daily backups are already configured in Docker Compose. The manual script is available for before-upgrade backups. Make encrypted offsite/USB copies periodically. **Test restoring backups to a separate, empty database** before relying on them. Never overwrite live data with a restore.
 
-### 2. Configure environment
+## Development
 
-```bash
-cp .env.example .env
-```
+Node.js 22+, PostgreSQL 16. `npm install`, `npm run prisma:generate`, `npm run prisma:deploy`, `npm run start:dev`. Or use Docker Compose as above.
 
-Update the values in `.env` if your local PostgreSQL settings differ.
+`npm run check` validates Prisma, runs tests and builds. CI additionally runs both Prisma migrations and a PostgreSQL integration test covering cashier discounts, order reservation, payment idempotence, receipt snapshots, low stock alerts, cancellation and reports.
 
-### 3. Start PostgreSQL
+## Key private endpoints
 
-```bash
-docker compose up -d postgres
-```
+All are under `/api/v1` and require staff login (except `/admin/auth/login`).
 
-### 4. Generate the Prisma client and run the first migration
+- `POST /admin/auth/login`; `GET /admin/auth/me`
+- `GET/POST/PATCH /admin/products`; `GET/POST/PATCH /admin/categories`; `GET/POST/PATCH /admin/branches`
+- `GET/POST/PATCH /admin/users`
+- `GET /admin/inventory`; `POST /admin/inventory/stock-in`, `/stock-out`, `/adjustments`, `/reorder-level`; `GET /admin/inventory/movements`
+- `POST /admin/orders`, `GET /admin/orders`, `GET /admin/orders/:id`, `POST /admin/orders/:id/mark-paid`, `POST /admin/orders/:id/cancel`, `GET /admin/orders/:id/receipt`
+- `GET /admin/alerts?history=true`; `GET /admin/reports/sales?period=daily|weekly|monthly&date=YYYY-MM-DD`
+- `GET/PATCH /admin/settings`; `GET /admin/dashboard/summary`
 
-```bash
-npm run prisma:generate
-npm run prisma:migrate -- --name init
-```
+## Receipt printer setup
 
-### 5. Start the API
+Install the manufacturer's thermal printer driver on each cashier laptop that will print. Connect by USB to that laptop, or configure a LAN-connected thermal printer on the same shop network. When the cashier marks an order paid, a print-ready receipt opens and the browser print dialog is triggered. Paid orders can be reprinted from the Paid tab. Select an 80mm paper profile and appropriate margins. The shop logo uses an editable placeholder until replaced in Business settings.
 
-```bash
-npm run start:dev
-```
+## Production and safety
 
-## Local endpoints
-
-- `GET http://localhost:3000/api/v1/health/live` — API liveness
-- `GET http://localhost:3000/api/v1/health/ready` — API and database readiness
-- `http://localhost:3000/docs` — Swagger API documentation
-
-## Planned implementation order
-
-1. Authentication, users, roles and permissions
-2. Product categories and product management
-3. Branch-aware inventory and stock movement history
-4. In-store POS: draft sale, payment confirmation, receipt generation
-5. Online customer orders and checkout
-6. Payment gateway integration and webhook verification
-7. Receipt printing integration
-8. Sales reports, profit summaries and low-stock alerts
-
-## Security notes
-
-- Never commit `.env` or production secrets.
-- Passwords will be stored as secure hashes, never as plaintext.
-- Payment confirmation must come from a trusted verification flow; staff confirmation should be audited.
-- Inventory changes and order/payment transitions must run in database transactions.
-- Role checks must be enforced by the API, not only hidden in the admin interface.
+The branch is intentionally configured for a private LAN. Do not expose it directly to the public internet. For external access later, use HTTPS, real payment verification, backups and hardening. Never commit .env or passwords. Windows Firewall should allow inbound TCP 3000 on the Private profile and block it on Public.

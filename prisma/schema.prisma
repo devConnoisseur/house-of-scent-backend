@@ -60,6 +60,9 @@ enum StockMovementType {
   DAMAGE
   RESERVATION
   RESERVATION_RELEASE
+  STOCK_OUT
+  TRANSFER_IN
+  TRANSFER_OUT
 }
 
 model Branch {
@@ -73,6 +76,7 @@ model Branch {
   users          User[]
   inventories    Inventory[]
   stockMovements StockMovement[]
+  lowStockAlerts LowStockAlert[]
   orders         Order[]
 
   @@map("branches")
@@ -115,6 +119,10 @@ model Product {
   sku         String        @unique
   name        String
   description String?
+  brand       String?
+  sizeMl      Int?          @map("size_ml")
+  barcode     String?       @unique
+  imageUrl    String?       @map("image_url")
   type        ProductType   @default(OTHER)
   categoryId  String?       @db.Uuid @map("category_id")
   category    ProductCategory? @relation(fields: [categoryId], references: [id])
@@ -124,6 +132,7 @@ model Product {
   isActive    Boolean       @default(true) @map("is_active")
   inventories Inventory[]
   stockMovements StockMovement[]
+  lowStockAlerts LowStockAlert[]
   orderItems  OrderItem[]
   createdAt   DateTime      @default(now()) @map("created_at")
   updatedAt   DateTime      @updatedAt @map("updated_at")
@@ -200,6 +209,9 @@ model Order {
   createdById     String?      @db.Uuid @map("created_by_id")
   receiptNumber   String?      @unique @map("receipt_number")
   receiptIssuedAt DateTime?    @map("receipt_issued_at")
+  receiptBrand Json?          @map("receipt_brand")
+  discountReason String?     @map("discount_reason")
+  cancellationReason String? @map("cancellation_reason")
   paidAt          DateTime?    @map("paid_at")
   customer        Customer?    @relation(fields: [customerId], references: [id])
   branch          Branch?      @relation(fields: [branchId], references: [id])
@@ -223,6 +235,9 @@ model OrderItem {
   sku         String
   quantity    Int
   unitPrice   Decimal  @db.Decimal(12, 2) @map("unit_price")
+  listedUnitPrice Decimal @default(0) @db.Decimal(12, 2) @map("listed_unit_price")
+  discountAmount Decimal @default(0) @db.Decimal(12, 2) @map("discount_amount")
+  priceAdjustmentReason String? @map("price_adjustment_reason")
   lineTotal   Decimal  @db.Decimal(12, 2) @map("line_total")
   order       Order    @relation(fields: [orderId], references: [id])
   product     Product  @relation(fields: [productId], references: [id])
@@ -247,4 +262,32 @@ model Payment {
 
   @@index([orderId, status])
   @@map("payments")
+}
+
+model ShopSettings {
+  id         String   @id @default("main")
+  shopName   String   @default("House of Scent") @map("shop_name")
+  address    String   @default("12 Sample Avenue (DEMO), Lekki, Lagos, Nigeria")
+  city       String   @default("Lagos")
+  phone      String   @default("+234 000 000 0000")
+  logoUrl    String   @default("/assets/hos-placeholder.svg") @map("logo_url")
+  footerText String   @default("Thank you for choosing House of Scent.") @map("footer_text")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  @@map("shop_settings")
+}
+
+model LowStockAlert {
+  id           String   @id @default(uuid()) @db.Uuid
+  productId    String   @db.Uuid @map("product_id")
+  branchId     String   @db.Uuid @map("branch_id")
+  product      Product  @relation(fields: [productId], references: [id])
+  branch       Branch   @relation(fields: [branchId], references: [id])
+  isActive     Boolean  @default(true) @map("is_active")
+  quantityAvailable Int @map("quantity_available")
+  reorderLevel Int      @map("reorder_level")
+  createdAt    DateTime @default(now()) @map("created_at")
+  resolvedAt   DateTime? @map("resolved_at")
+  @@index([isActive, branchId, createdAt])
+  @@index([productId, branchId, createdAt])
+  @@map("low_stock_alerts")
 }
