@@ -11,8 +11,10 @@
   <div class="login-identity"><img src="/assets/hos-placeholder.svg" alt="House of Scent logo"><span>SOFTWARE ACTIVATION</span></div>
   <div class="login-card license-card">
     <span class="eyebrow">HOUSE OF SCENT LICENSE</span>
-    <h1>Activate this shop.</h1>
+    <span id="license-status-badge" class="license-status-pill">LICENSE REQUIRED</span>
+    <h1 id="license-title">Activate this shop.</h1>
     <p id="license-message" class="muted">This installation needs a license key.</p>
+    <p id="license-renewal-help" class="license-help">Send the installation ID below to House of Scent support to receive a signed license key.</p>
     <label>Installation ID
       <input id="installation-id" type="text" readonly>
     </label>
@@ -24,7 +26,8 @@
       <button class="btn primary full" type="submit">Activate House of Scent</button>
     </form>
     <p id="license-expiry" class="muted small"></p>
-    <p class="muted small">Send the installation ID to House of Scent support to receive a signed license key.</p>
+    <div id="license-support" class="license-support">House of Scent Support</div>
+    <p class="license-data-note">Your shop records remain stored on this computer. License expiry pauses access; it does not delete your business data.</p>
   </div>
 </section>
 <section id="login-screen" class="login-wrap">
