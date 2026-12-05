@@ -18,7 +18,7 @@ export class DashboardService {
       this.prisma.order.count({ where: { ...orderWhere, status: OrderStatus.PENDING_PAYMENT } }),
       this.prisma.order.count({ where: { ...orderWhere, status: { in: [OrderStatus.PAID, OrderStatus.PROCESSING, OrderStatus.DISPATCHED, OrderStatus.DELIVERED] } } }),
       this.prisma.payment.aggregate({ where: { status: PaymentStatus.CONFIRMED, order: orderWhere }, _sum: { amount: true } }),
-      this.prisma.order.findMany({ where: orderWhere, include: { customer: { select: { fullName: true, phone: true } }, items: true }, orderBy: { createdAt: 'desc' }, take: 10 }),
+      this.prisma.order.findMany({ where: orderWhere, include: { customer: { select: { fullName: true, phone: true } }, items: true, branch: { select: { id: true, name: true, code: true } }, createdBy: { select: { id: true, name: true } } }, orderBy: { createdAt: 'desc' }, take: 10 }),
     ]);
     const activeStock = stockRows.filter(r => r.product.isActive);
     const low = activeStock.filter(r => r.quantityOnHand - r.quantityReserved <= r.reorderLevel);
