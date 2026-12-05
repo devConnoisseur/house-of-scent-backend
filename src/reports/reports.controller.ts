@@ -12,6 +12,7 @@ type AuthenticatedRequest = Request & { user: AdminJwtPayload };
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
   @Get('my-daily-sales') @Roles(UserRole.STAFF)
+  @ApiOperation({ summary: 'Personal daily sales and outstanding orders for the signed-in cashier' })
   myDailySales(@Req() req:AuthenticatedRequest){
     return this.reports.myDailySales(req.user.sub);
   }
