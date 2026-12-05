@@ -33,5 +33,8 @@ jobs:
       - run: npm install
       - run: npm run prisma:generate
       - run: npm run prisma:validate
+      - run: npm run prisma:deploy
+      - run: node --check public/app.js
       - run: npm test -- --runInBand
       - run: npm run build
+      - run: RUN_DB_INTEGRATION=1 npx jest --runInBand --testPathPattern=shop-flow.integration.spec.ts
