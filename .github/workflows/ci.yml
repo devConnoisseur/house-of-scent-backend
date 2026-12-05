@@ -42,6 +42,7 @@ jobs:
       - run: docker build --tag house-of-scent:ci .
       - name: Smoke-test full local app image
         run: |
+          trap 'docker ps -a; docker logs hos-shop-ci || true' ERR
           docker run -d --name hos-shop-ci --network host -e DATABASE_URL -e JWT_SECRET -e PORT=3000 house-of-scent:ci
           for i in $(seq 1 40); do
             if curl -fsS http://localhost:3000/api/v1/health/ready >/dev/null; then break; fi

@@ -10,6 +10,7 @@ COPY src ./src
 COPY scripts ./scripts
 COPY public ./public
 RUN npm run build
+RUN test -f dist/main.js
 
 FROM node:22-bookworm-slim
 WORKDIR /srv/app
