@@ -33,10 +33,10 @@ Source: "backup-shop.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "payload\hos-offline-images.tar.gz"; DestDir: "{app}\payload"; Flags: ignoreversion
 
 [Icons]
-Name: "{commondesktop}\House of Scent"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\start-shop.ps1"""; WorkingDir: "{app}"
-Name: "{commonprograms}\House of Scent\Start House of Scent"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\start-shop.ps1"""; WorkingDir: "{app}"
-Name: "{commonprograms}\House of Scent\Stop House of Scent"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\stop-shop.ps1"""; WorkingDir: "{app}"
-Name: "{commonprograms}\House of Scent\Create a database backup"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\backup-shop.ps1"""; WorkingDir: "{app}"
+Name: "{userdesktop}\House of Scent"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\start-shop.ps1"""; WorkingDir: "{app}"
+Name: "{userprograms}\House of Scent\Start House of Scent"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\start-shop.ps1"""; WorkingDir: "{app}"
+Name: "{userprograms}\House of Scent\Stop House of Scent"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\stop-shop.ps1"""; WorkingDir: "{app}"
+Name: "{userprograms}\House of Scent\Create a database backup"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\backup-shop.ps1"""; WorkingDir: "{app}"
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -STA -File ""{app}\install.ps1"""; Flags: waituntilterminated
