@@ -42,11 +42,48 @@ function showLicenseGate(status) {
   $("#login-screen").classList.add("hidden");
   $("#app").classList.add("hidden");
   $("#license-screen").classList.remove("hidden");
+
+  const expired = status.status === "EXPIRED";
+  const clockIssue = status.status === "CLOCK_ROLLBACK";
+  const invalid = ["INVALID", "INSTALLATION_MISMATCH", "SIGNING_KEY_NOT_CONFIGURED"].includes(status.status);
+  $("#license-title").textContent = expired
+    ? "Your subscription has expired."
+    : clockIssue
+      ? "Check this computer's date and time."
+      : invalid
+        ? "We couldn't verify this license."
+        : "Activate this shop.";
+  $("#license-status-badge").textContent = expired
+    ? "ACCESS PAUSED"
+    : status.status === "UNACTIVATED"
+      ? "LICENSE REQUIRED"
+      : "LICENSE CHECK";
+  $("#license-status-badge").className = "license-status-pill" + (expired ? " expired" : "");
+
   $("#license-message").textContent = status.message || "This installation needs a valid license.";
   $("#installation-id").value = status.installationId || "Unavailable";
   $("#license-expiry").textContent = status.expiresAt
-    ? "License expiry: " + dateTime(status.expiresAt) + (status.graceUntil ? " · Final grace date: " + dateTime(status.graceUntil) : "")
+    ? (expired ? "Subscription expired: " : "License expiry: ") + dateTime(status.expiresAt) +
+      (status.graceUntil ? " · Grace period ended: " + dateTime(status.graceUntil) : "")
     : "";
+
+  $("#license-renewal-help").textContent = expired
+    ? "The three-day grace period has ended, so sign-in and shop operations are paused. Contact House of Scent support after payment and send your shop name and installation ID. We will issue a new signed renewal key. Paste it below to restore access."
+    : status.status === "UNACTIVATED"
+      ? "Send the installation ID below to House of Scent support. After payment is confirmed, we will send you a signed license key. Paste the key below to activate this shop. Activation works offline."
+      : clockIssue
+        ? "Correct the Windows date, time and time zone, then refresh this page. If the warning remains, contact House of Scent support."
+        : "If you have already paid, contact House of Scent support with your shop name and installation ID so we can help verify or replace the license.";
+
+  const contact = status.supportContact || {};
+  const contactLines = [
+    contact.name || "House of Scent Support",
+    contact.phone ? "Phone: " + contact.phone : "",
+    contact.whatsapp ? "WhatsApp: " + contact.whatsapp : "",
+    contact.email ? "Email: " + contact.email : "",
+  ].filter(Boolean);
+  $("#license-support").textContent = contactLines.join(" · ") +
+    (contactLines.length === 1 ? " — contact the person who supplied this installation." : "");
 }
 
 async function initializeApplication() {

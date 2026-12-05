@@ -38,8 +38,16 @@ export type LicenseStatus =
   | 'INSTALLATION_MISMATCH'
   | 'CLOCK_ROLLBACK';
 
+export interface LicenseSupportContact {
+  name: string;
+  phone?: string;
+  whatsapp?: string;
+  email?: string;
+}
+
 export interface LicenseStatusResult {
   enforcementEnabled: boolean;
+  supportContact: LicenseSupportContact;
   status: LicenseStatus;
   installationId: string;
   customerName?: string;
@@ -64,6 +72,20 @@ export class LicensingService {
 
   private now(): Date {
     return new Date();
+  }
+
+  private supportContact(): LicenseSupportContact {
+    const name = this.config.get<string>('LICENSE_SUPPORT_NAME')?.trim();
+    const phone = this.config.get<string>('LICENSE_SUPPORT_PHONE')?.trim();
+    const whatsapp = this.config.get<string>('LICENSE_SUPPORT_WHATSAPP')?.trim();
+    const email = this.config.get<string>('LICENSE_SUPPORT_EMAIL')?.trim();
+
+    return {
+      name: name || 'House of Scent Support',
+      ...(phone ? { phone } : {}),
+      ...(whatsapp ? { whatsapp } : {}),
+      ...(email ? { email } : {}),
+    };
   }
 
   private async getState(): Promise<LicenseState> {
@@ -150,6 +172,7 @@ export class LicensingService {
     if (!enforcementEnabled) {
       return {
         enforcementEnabled: false,
+        supportContact: this.supportContact(),
         status: 'NOT_REQUIRED',
         installationId: state.installationId,
         message: 'License enforcement is not enabled on this installation.',
@@ -159,6 +182,7 @@ export class LicensingService {
     if (!this.publicKey()) {
       return {
         enforcementEnabled: true,
+        supportContact: this.supportContact(),
         status: 'SIGNING_KEY_NOT_CONFIGURED',
         installationId: state.installationId,
         message: 'The product signing key has not been configured. Contact the software provider.',
@@ -173,6 +197,7 @@ export class LicensingService {
     ) {
       return {
         enforcementEnabled: true,
+        supportContact: this.supportContact(),
         status: 'CLOCK_ROLLBACK',
         installationId: state.installationId,
         message: 'The computer date appears to have moved backwards. Correct the system date and time, then try again.',
@@ -183,6 +208,7 @@ export class LicensingService {
       await this.touchLastSeen(state, now);
       return {
         enforcementEnabled: true,
+        supportContact: this.supportContact(),
         status: 'UNACTIVATED',
         installationId: state.installationId,
         message: 'This shop installation needs a license key. Send the installation ID to House of Scent support.',
@@ -195,6 +221,7 @@ export class LicensingService {
     if (!payload) {
       return {
         enforcementEnabled: true,
+        supportContact: this.supportContact(),
         status: 'INVALID',
         installationId: state.installationId,
         message: 'The saved license key is invalid or cannot be verified. Request a replacement key.',
@@ -204,6 +231,7 @@ export class LicensingService {
     if (payload.installationId !== state.installationId) {
       return {
         enforcementEnabled: true,
+        supportContact: this.supportContact(),
         status: 'INSTALLATION_MISMATCH',
         installationId: state.installationId,
         message: 'This license key belongs to a different shop installation.',
@@ -214,6 +242,7 @@ export class LicensingService {
     const graceUntil = new Date(expiresAt.getTime() + payload.gracePeriodDays * DAY_MS);
     const resultBase = {
       enforcementEnabled: true,
+      supportContact: this.supportContact(),
       installationId: state.installationId,
       customerName: payload.customerName,
       licenseId: payload.licenseId,
@@ -314,6 +343,7 @@ export class LicensingService {
         licenseStatus: status.status,
         message: status.message,
         installationId: status.installationId,
+        supportContact: status.supportContact,
       },
       402,
     );

@@ -1,0 +1,79 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    pull_policy: never
+    container_name: hos-shop-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-hos}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Installer must create .env first}
+      POSTGRES_DB: ${POSTGRES_DB:-house_of_scent}
+    volumes:
+      - hos_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hos} -d ${POSTGRES_DB:-house_of_scent}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backup:
+    image: postgres:16-alpine
+    pull_policy: never
+    container_name: hos-shop-backup
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-hos}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Installer must create .env first}
+      PGDATABASE: ${POSTGRES_DB:-house_of_scent}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backups:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command: |
+      set -eu
+      set -o pipefail
+      mkdir -p /backups
+      sleep 300
+      while true; do
+        file="/backups/house_of_scent_$(date +%Y%m%d_%H%M%S).sql.gz"
+        if pg_dump --no-owner --no-privileges | gzip -c > "$$file"; then
+          echo "House of Scent backup saved: $$file"
+          find /backups -type f -name 'house_of_scent_*.sql.gz' -mtime +29 -delete
+        else
+          rm -f "$$file"
+          echo "House of Scent backup failed" >&2
+        fi
+        sleep 86400
+      done
+
+  app:
+    image: house-of-scent:0.4.0
+    pull_policy: never
+    container_name: hos-shop-app
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      LICENSE_ENFORCEMENT_ENABLED: ${LICENSE_ENFORCEMENT_ENABLED:-true}
+      LICENSE_SUPPORT_NAME: ${LICENSE_SUPPORT_NAME:-House of Scent Support}
+      LICENSE_SUPPORT_PHONE: ${LICENSE_SUPPORT_PHONE:-}
+      LICENSE_SUPPORT_WHATSAPP: ${LICENSE_SUPPORT_WHATSAPP:-}
+      LICENSE_SUPPORT_EMAIL: ${LICENSE_SUPPORT_EMAIL:-}
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-hos}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-house_of_scent}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Installer must create .env first}
+      JWT_EXPIRES_IN_SECONDS: ${JWT_EXPIRES_IN_SECONDS:-28800}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      BOOTSTRAP_OWNER_NAME: ${BOOTSTRAP_OWNER_NAME:-}
+      BOOTSTRAP_OWNER_EMAIL: ${BOOTSTRAP_OWNER_EMAIL:-}
+      BOOTSTRAP_OWNER_PASSWORD: ${BOOTSTRAP_OWNER_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${SHOP_BIND_IP:-0.0.0.0}:${SHOP_PORT:-3000}:3000"
+
+volumes:
+  hos_postgres_data:

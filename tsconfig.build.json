@@ -3,7 +3,8 @@
   "compilerOptions": {
     "rootDir": "./src",
     "sourceMap": false,
-    "declaration": false
+    "declaration": false,
+    "incremental": false
   },
   "include": [
     "src/**/*.ts"

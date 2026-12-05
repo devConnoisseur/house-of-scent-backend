@@ -27,3 +27,7 @@ yarn-debug.log*
 .secrets/
 *.pem
 *.key
+
+# Generated Windows installer payloads and binaries
+/installer/windows/output/
+/installer/windows/payload/

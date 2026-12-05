@@ -39,21 +39,43 @@ On the other three laptops (same Wi-Fi), open `http://SERVER_LAN_IP:3000`. They 
 
 Do not use a personal laptop that may sleep or leave the building as the always-on server. A dedicated PC and UPS are recommended.
 
-## Offline license keys (manual activation; cloud licensing comes later)
+## Manual offline licensing (no cloud service required)
 
-The first commercial licensing step works without a cloud server. Each installation creates a unique installation ID. The vendor issues a signed key on the development computer and sends it to the customer.
+House of Scent uses vendor-issued, digitally signed offline license keys. There is no cloud licensing server, online payment verification or automatic subscription check. The customer pays the vendor and contacts support; the vendor verifies payment manually, issues a key on the vendor workstation and sends it to the shop.
 
-1. On the vendor workstation, run `npm run license:keys` once. This creates the private signing key at `.secrets/license-private.pem` and writes the matching public key to `src/licensing/license-public-key.ts`.
-2. **Never commit, email or distribute the private key.** Back it up securely. Commit the generated public-key source file with the application so customer installations can verify keys.
-3. Set `LICENSE_ENFORCEMENT_ENABLED=true` in the customer's local `.env` only after the public key has been generated and included in the application build.
-4. Restart the app. The activation screen displays the shop's installation ID. The customer sends that ID to the vendor.
-5. On the vendor workstation, issue a one-month key with:
-   `npm run license:issue -- --installation-id <INSTALLATION_ID> --customer "Shop name" --months 1`
-6. Send the complete `HOS1.` license key to the customer. They paste it into the activation screen.
+### Vendor workstation setup
 
-The signed key is bound to that installation ID, includes its expiry date and carries a three-day grace period. The local app enforces expiry without needing the cloud. It also records the last observed system time and flags a significant clock rollback. This is a practical offline control, not tamper-proof protection against a person with Windows administrator access.
+1. Run `npm run license:keys` once if the vendor signing pair has not already been created. This creates `.secrets/license-private.pem` and writes the matching public key to `src/licensing/license-public-key.ts`.
+2. Back up the private key securely in at least two protected locations. Never commit, email or distribute it. Losing it means new renewals cannot be signed for this public key.
+3. Keep the public key source committed in the customer application build. The customer receives only the public verification key; the private signing key is never shipped.
+4. Issue a monthly key after manually confirming payment:
 
-For existing development installations, licensing enforcement defaults to off. Do not enable it until the vendor signing key has been generated and the public key is part of the app build. The cloud licensing service, online payment verification, remote suspension dashboard and Windows installer are subsequent stages; they are not included in this manual-key foundation.
+   `npm run license:issue -- --installation-id <INSTALLATION_ID> --customer "Shop name" --months 1 --payment-reference "BANK-REF"`
+
+   Use `--months 3`, `6` or `12` for longer terms. The script records each issuance in the vendor-only `.secrets/license-register.json` file. It stores customer/installation metadata and a key fingerprint, not the raw license key.
+5. View the local customer and renewal history with `npm run license:customers`. Filter by installation ID with `npm run license:customers -- --installation-id <ID>` or by shop name with `npm run license:customers -- --customer "Shop"`.
+
+### Customer renewal flow
+
+1. The app shows the shop's installation ID on the activation screen. The customer sends it to House of Scent support and pays using the vendor's normal payment process.
+2. The vendor verifies payment manually, issues a fresh signed key for that same installation ID and sends the complete `HOS1.` value by WhatsApp or email.
+3. The customer pastes the key into the activation screen. The app verifies the Ed25519 signature and installation binding locally, then activates without internet.
+4. If the original term expires, the customer has a three-day grace period. After that, login and protected API operations are blocked and the activation/expiry screen is shown. Shop data is not deleted.
+5. A fresh renewal key issued after the old license and grace period have expired can still be activated. Activation and status endpoints remain available while locked so a customer can restore access.
+
+The signing key is asymmetric: the private key signs licenses on the vendor computer; the public key embedded in the app verifies them. Do not put a shared private secret in the customer application. Local offline controls are practical deterrents, not absolute protection against a Windows administrator who can modify the machine or program.
+
+### Support details on the expiry screen
+
+Set `LICENSE_SUPPORT_NAME`, `LICENSE_SUPPORT_PHONE`, `LICENSE_SUPPORT_WHATSAPP` and `LICENSE_SUPPORT_EMAIL` in the shop's local `.env`. The activation screen displays these details along with the installation ID and renewal instructions. No online service is contacted.
+
+### Windows customer installer
+
+The Inno Setup project and offline deployment files live in `installer/windows`. The GitHub Actions workflow `.github/workflows/windows-installer.yml` builds a precompiled Linux/amd64 app image, bundles it with PostgreSQL, and compiles `HouseOfScent-Setup.exe`. Download the `HouseOfScent-Windows-Setup` artifact from a successful workflow run.
+
+Docker Desktop with its WSL 2 backend is a prerequisite and is not bundled. Setup loads the prebuilt images, configures the local database and owner, enables offline licensing, installs a private-profile Windows Firewall rule and starts the app. After installation, the application and database run locally without internet. Other shop computers need only a browser on the same private LAN.
+
+The shipped runtime image contains compiled JavaScript and assets, not the original TypeScript source tree. This reduces source exposure but cannot prevent a determined local administrator from inspecting or modifying runtime files.
 
 ## Routine backups
 

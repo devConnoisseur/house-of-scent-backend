@@ -54,6 +54,8 @@ describe('LicensingService', () => {
       get: jest.fn((key: string) => {
         if (key === 'LICENSE_ENFORCEMENT_ENABLED') return 'true';
         if (key === 'LICENSE_PUBLIC_KEY_PEM') return publicKey;
+        if (key === 'LICENSE_SUPPORT_NAME') return 'Regel Support';
+        if (key === 'LICENSE_SUPPORT_PHONE') return '+2348000000000';
         return undefined;
       }),
     } as unknown as ConfigService;
@@ -106,6 +108,49 @@ describe('LicensingService', () => {
 
     now = new Date(new Date(license.expiresAt).getTime() + 4 * 24 * 60 * 60 * 1000);
     expect((await service.getStatus()).status).toBe('EXPIRED');
+  });
+
+  it('blocks protected operations after the grace period expires', async () => {
+    const initial = await service.getStatus();
+    const license = payload(initial.installationId);
+    license.expiresAt = new Date(now.getTime() + 1000).toISOString();
+    await service.activate(signedKey(license));
+
+    now = new Date(new Date(license.expiresAt).getTime() + 4 * 24 * 60 * 60 * 1000);
+    try {
+      await service.assertLicensed();
+      throw new Error('Expected expired license to block protected operations.');
+    } catch (error) {
+      expect((error as { getStatus: () => number }).getStatus()).toBe(402);
+    }
+  });
+
+  it('returns the configured offline support contact with license status', async () => {
+    const status = await service.getStatus();
+    expect(status.supportContact).toEqual({
+      name: 'Regel Support',
+      phone: '+2348000000000',
+    });
+  });
+
+  it('allows a fresh signed renewal to reactivate after the old license and grace period expire', async () => {
+    const initial = await service.getStatus();
+    const firstLicense = payload(initial.installationId);
+    firstLicense.expiresAt = new Date(now.getTime() + 1000).toISOString();
+    await service.activate(signedKey(firstLicense));
+
+    now = new Date(new Date(firstLicense.expiresAt).getTime() + 4 * 24 * 60 * 60 * 1000);
+    expect((await service.getStatus()).status).toBe('EXPIRED');
+
+    const renewal = payload(initial.installationId);
+    renewal.licenseId = '5bbb8f0f-16c2-4c7e-a5bd-f02c7e8c7d41';
+    renewal.issuedAt = now.toISOString();
+    renewal.expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+    const activated = await service.activate(signedKey(renewal));
+    expect(activated.status).toBe('ACTIVE');
+    expect(activated.licenseId).toBe(renewal.licenseId);
+    await expect(service.assertLicensed()).resolves.toBeUndefined();
   });
 
   it('detects a system clock rollback after activation', async () => {
