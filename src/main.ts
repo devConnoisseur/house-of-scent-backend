@@ -1,15 +1,19 @@
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { resolve } from 'node:path';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService);
 
   app.setGlobalPrefix('api/v1');
+  app.useStaticAssets(resolve(process.cwd(), 'public'));
+  app.enableShutdownHooks();
   app.use(helmet({ contentSecurityPolicy: false }));
   app.enableCors({
     origin: (config.get<string>('CORS_ORIGINS') ?? 'http://localhost:3000')
@@ -34,7 +38,7 @@ async function bootstrap(): Promise<void> {
     .build();
 
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, swaggerConfig));
-  await app.listen(Number(config.get<string>('PORT') ?? 3000));
+  await app.listen(Number(config.get<string>('PORT') ?? 3000), '0.0.0.0');
 }
 
 void bootstrap();

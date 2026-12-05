@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hos_dev_password}
       POSTGRES_DB: ${POSTGRES_DB:-house_of_scent}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - house_of_scent_postgres_data:/var/lib/postgresql/data
     healthcheck:
