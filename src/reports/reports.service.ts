@@ -34,8 +34,61 @@ function reportRange(query: SalesReportQueryDto) {
 @Injectable()
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
+  async myDailySales(cashierId: string) {
+    const r = reportRange({ period: SalesReportPeriod.DAILY });
+    const [orders, pendingOrders] = await Promise.all([
+      this.prisma.order.findMany({
+        where: {
+          channel: OrderChannel.IN_STORE,
+          status: {
+            in: [OrderStatus.PAID, OrderStatus.PROCESSING, OrderStatus.DISPATCHED, OrderStatus.DELIVERED],
+          },
+          createdById: cashierId,
+          paidAt: { gte: r.from, lt: r.toExclusive },
+        },
+        include: {
+          items: true,
+          payments: { where: { status: PaymentStatus.CONFIRMED } },
+        },
+      }),
+      this.prisma.order.count({
+        where: {
+          channel: OrderChannel.IN_STORE,
+          status: OrderStatus.PENDING_PAYMENT,
+          createdById: cashierId,
+        },
+      }),
+    ]);
+
+    const confirmed = orders.filter(order => order.payments.length > 0);
+    let unitsSold = 0;
+    let discounts = 0;
+    let netSales = 0;
+    for (const order of confirmed) {
+      unitsSold += order.items.reduce((sum, item) => sum + item.quantity, 0);
+      discounts += Number(order.discount);
+      netSales += Number(order.total);
+    }
+
+    return {
+      date: r.fromDate,
+      timezone: r.timezone,
+      currency: 'NGN',
+      totals: {
+        paidOrders: confirmed.length,
+        unitsSold,
+        discounts: toMoney(discounts),
+        netSales: toMoney(netSales),
+        pendingOrders,
+      },
+    };
+  }
+
   async sales(q: SalesReportQueryDto, actor: ReportsActor) {
-    const hasGlobalScope = actor.role === UserRole.OWNER || actor.role === UserRole.ADMIN;
+    if (actor.role !== UserRole.OWNER) {
+      throw new ForbiddenException('Company sales reports are restricted to the owner');
+    }
+    const hasGlobalScope = true;
     if (!hasGlobalScope && !actor.branchId) throw new ForbiddenException('Account has no assigned branch');
     const r = reportRange(q);
     const [orders, pendingOrders] = await Promise.all([
