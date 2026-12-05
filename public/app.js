@@ -640,7 +640,7 @@ async function renderStaff() {
     (users.length?users.map(u=>'<tr><td><strong>'+h(u.name)+'</strong></td><td>'+h(u.email)+'</td><td>'+
     statusBadge(u.role)+'</td><td>'+h(state.branches.find(b=>b.id===u.branchId)?.name||"All branches")+'</td><td>'+
     statusBadge(u.isActive?"ACTIVE":"INACTIVE")+'</td><td>' + (globalAdmin() && u.role!=="OWNER" && !(state.user.role==="ADMIN"&&u.role==="ADMIN") ? button("edit-staff","Manage","outline",'data-id="'+h(u.id)+'"') : "") + '</td></tr>').join(""):empty("No staff accounts found.",6))+'</tbody></table></div></div>';
-  if(globalAdmin())$("[data-action=edit-staff]").forEach(b=>b.onclick=()=>{
+  if(globalAdmin())$$("[data-action=edit-staff]").forEach(b=>b.onclick=()=>{
     const u=users.find(x=>x.id===b.dataset.id); if(!u)return;
     const roles=state.user.role==="OWNER"?["ADMIN","MANAGER","STAFF"]:["MANAGER","STAFF"];
     showDialog("Manage staff · "+u.name,"Change access, disable an account or reset a temporary password.",
