@@ -20,6 +20,20 @@ export class OrdersService {
       throw new ForbiddenException('Only orders at your assigned branch are accessible');
     }
   }
+  private assertOrderAccess(actor: OrdersActor, order: { branchId: string | null; createdById: string | null }) {
+    if (!order.branchId) throw new BadRequestException('Order does not have a branch');
+    this.assertBranch(actor, order.branchId);
+    if (actor.role === UserRole.STAFF && order.createdById !== actor.id) {
+      throw new ForbiddenException('You can only access orders you created');
+    }
+  }
+
+  private assertSalesOperator(actor: OrdersActor) {
+    if (actor.role === UserRole.OWNER) {
+      throw new ForbiddenException('Owner accounts are read-only for sales operations');
+    }
+  }
+
   private async findScoped(id: string, actor: OrdersActor) {
     const order = await this.prisma.order.findUnique({ where: { id }, include: {
       customer: true, branch: true,
@@ -27,8 +41,7 @@ export class OrdersService {
       createdBy: { select: { id: true, name: true } },
     } });
     if (!order) throw new NotFoundException('Order not found');
-    if (!order.branchId) throw new BadRequestException('Order does not have a branch');
-    this.assertBranch(actor, order.branchId);
+    this.assertOrderAccess(actor, order);
     return order;
   }
   async list(q: OrdersQueryDto, actor: OrdersActor) {
@@ -37,6 +50,7 @@ export class OrdersService {
       if (!actor.branchId) throw new ForbiddenException('This account is not assigned to a branch');
       if (q.branchId && q.branchId !== actor.branchId) throw new ForbiddenException('You can only view orders for your assigned branch');
       where.branchId = actor.branchId;
+      if (actor.role === UserRole.STAFF) where.createdById = actor.id;
     } else if (q.branchId) where.branchId = q.branchId;
     if (q.status) where.status = q.status;
     if (q.channel) where.channel = q.channel;
@@ -54,6 +68,7 @@ export class OrdersService {
   get(id: string, actor: OrdersActor) { return this.findScoped(id, actor); }
 
   async create(dto: CreateOrderDto, actor: OrdersActor) {
+    this.assertSalesOperator(actor);
     this.assertBranch(actor, dto.branchId);
     const ids = dto.items.map(row => row.productId);
     if (new Set(ids).size !== ids.length) {
@@ -142,6 +157,7 @@ export class OrdersService {
   }
 
   async confirmPayment(id: string, dto: ConfirmPaymentDto, actor: OrdersActor) {
+    this.assertSalesOperator(actor);
     if (dto.method === PaymentMethod.ONLINE_GATEWAY) {
       throw new BadRequestException('Online payment must be verified by a payment gateway');
     }
@@ -153,8 +169,7 @@ export class OrdersService {
         createdBy: { select: { id: true, name: true } },
       } });
       if (!order) throw new NotFoundException('Order not found');
-      if (!order.branchId) throw new BadRequestException('Order has no branch');
-      this.assertBranch(actor, order.branchId);
+      this.assertOrderAccess(actor, order);
       if (order.status !== OrderStatus.PENDING_PAYMENT) {
         if (order.status === OrderStatus.PAID && order.receiptNumber) {
           return { ...order, alreadyPaid: true };
@@ -214,12 +229,12 @@ export class OrdersService {
   }
 
   async cancel(id: string, reason: string, actor: OrdersActor) {
+    this.assertSalesOperator(actor);
     return this.prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id}::uuid FOR UPDATE`;
       const order = await tx.order.findUnique({ where: { id }, include: { items: true } });
       if (!order) throw new NotFoundException('Order not found');
-      if (!order.branchId) throw new BadRequestException('Order has no branch');
-      this.assertBranch(actor, order.branchId);
+      this.assertOrderAccess(actor, order);
       if (order.status !== OrderStatus.PENDING_PAYMENT) throw new ConflictException('Only pending orders can be cancelled');
       const sorted = [...order.items].sort((a,b) => a.productId.localeCompare(b.productId));
       for (const item of sorted) {
