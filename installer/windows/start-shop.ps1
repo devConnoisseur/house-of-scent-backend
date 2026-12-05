@@ -7,4 +7,6 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
 }
 & docker compose --project-name house-of-scent --project-directory $DataRoot --env-file $EnvFile -f $Compose up -d
 if ($LASTEXITCODE -ne 0) { throw "House of Scent could not start. Open Docker Desktop and try again." }
-Start-Process "http://localhost:3000"
+$portLine = Select-String -Path $EnvFile -Pattern '^SHOP_PORT=(\d+)$' | Select-Object -First 1
+$port = if ($portLine) { $portLine.Matches[0].Groups[1].Value } else { "3000" }
+Start-Process ("http://localhost:{0}" -f $port)
