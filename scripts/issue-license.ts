@@ -1,4 +1,4 @@
-import { createHash, randomUUID, sign } from 'node:crypto';
+import { createHash, createPublicKey, randomUUID, sign, verify } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
@@ -8,6 +8,7 @@ import {
 } from 'node:fs';
 import { resolve } from 'node:path';
 import type { OfflineLicensePayload } from '../src/licensing/licensing.service';
+import { LICENSE_PUBLIC_KEY_PEM } from '../src/licensing/license-public-key';
 
 interface LicenseRegisterRecord {
   licenseId: string;
@@ -106,6 +107,15 @@ function main(): void {
 
   const encodedPayload = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const signature = sign(null, Buffer.from(encodedPayload, 'utf8'), privateKey).toString('base64url');
+  const signatureMatchesApp = verify(
+    null,
+    Buffer.from(encodedPayload, 'utf8'),
+    createPublicKey(LICENSE_PUBLIC_KEY_PEM),
+    Buffer.from(signature, 'base64url'),
+  );
+  if (!signatureMatchesApp) {
+    throw new Error('The local private signing key does not match the public verification key bundled with House of Scent. Do not send this license.');
+  }
   const licenseKey = 'HOS1.' + encodedPayload + '.' + signature;
   const graceUntil = new Date(expiresAt.getTime() + 3 * 24 * 60 * 60 * 1000);
   const keyFingerprint = createHash('sha256').update(licenseKey).digest('hex');
