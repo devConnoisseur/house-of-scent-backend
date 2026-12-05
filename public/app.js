@@ -426,3 +426,274 @@ function writeReceiptWindow(popup, receipt) {
   popup.document.write(markup);
   popup.document.close();
 }
+
+
+async function renderProducts() {
+  const [products, categories] = await Promise.all([allProducts(), api("/admin/categories")]);
+  const items = products.map(p => '<tr><td><strong>' + h(p.name) + '</strong><small>' + h(p.brand || "") + ' · ' +
+    h(p.sizeMl ? p.sizeMl + "ml" : p.type) + '</small></td><td>' + h(p.sku) + '</td><td>' +
+    h(p.category?.name || "Uncategorised") + '</td><td>' + money(p.costPrice) + '</td><td>' +
+    money(p.sellingPrice) + '</td><td>' + statusBadge(p.isActive ? "ACTIVE" : "ARCHIVED") +
+    '</td><td>' + (allowedEdit() ? button("edit-product", "Edit", "outline", 'data-id="'+h(p.id)+'"') : "") +
+    '</td></tr>').join("");
+  $("#main").innerHTML = pageHeader("Products", "Central catalogue for fragrances and shop inventory.",
+    allowedEdit() ? button("add-category", "New category") + button("add-product", "Add product", "primary") : "") +
+    '<div class="panel"><div class="toolbar"><input id="product-search" type="search" placeholder="Filter name or SKU…" aria-label="Filter products">' +
+    '<span class="muted small">' + products.length + ' active products · ' + categories.length + ' categories</span></div>' +
+    '<div class="scroll"><table><thead><tr><th>Product</th><th>SKU</th><th>Category</th><th>Cost</th><th>Selling price</th><th>Status</th><th>Action</th></tr></thead>' +
+    '<tbody id="product-list">' + (items || empty("No products added yet.",7)) + '</tbody></table></div></div>';
+  $("#product-search").oninput = () => {
+    const q = $("#product-search").value.trim().toLowerCase();
+    $$("#product-list tr").forEach(tr => tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none");
+  };
+  if (allowedEdit()) {
+    $("#main [data-action=add-product]").onclick = () => productDialog(null, categories);
+    $("#main [data-action=add-category]").onclick = () => {
+      showDialog("New product category", "Organise your perfumes, sprays, diffusers and more.",
+        field("name", "Category name", "text", "", 'required') +
+        field("description", "Description (optional)"),
+        async d => {
+          await api("/admin/categories", {method:"POST",body:json(d)});
+          toast("Category created");await renderProducts();
+        });
+    };
+    $$("[data-action=edit-product]").forEach(b => b.onclick =
+      () => productDialog(products.find(p => p.id === b.dataset.id), categories));
+  }
+}
+function productDialog(product, categories) {
+  const p = product || {};
+  showDialog(product ? "Edit product" : "Add product",
+    "Each size or variant should have its own SKU and stock quantity.",
+    field("name", "Product name", "text", p.name || "", "required") +
+    field("sku", "Unique SKU", "text", p.sku || "", "required") +
+    selectField("type", "Product type", ["PERFUME","DIFFUSER","BODY_SPRAY","HOME_FRAGRANCE","OTHER"].map(x=>({value:x,label:x.replaceAll("_"," ")})),p.type || "PERFUME") +
+    selectField("categoryId","Category",[{value:"",label:"No category"},...categories.filter(c=>c.isActive).map(c=>({value:c.id,label:c.name}))],p.categoryId||"") +
+    field("brand","Brand","text",p.brand||"") +
+    field("sizeMl","Size in ml (optional)","number",p.sizeMl||"", 'min="1" step="1"') +
+    field("barcode","Barcode (optional)","text",p.barcode||"") +
+    field("sellingPrice","Selling price (₦)","number",p.sellingPrice||"", 'min=".01" step=".01" required') +
+    field("costPrice","Cost price (₦)","number",p.costPrice??"", 'min="0" step=".01"') +
+    '<label class="field wide">Description<textarea name="description" maxlength="2000">' + h(p.description||"") + '</textarea></label>',
+    async data => {
+      const dto={
+        sku:data.sku.trim(),name:data.name.trim(),type:data.type,
+        categoryId:data.categoryId||undefined,
+        brand:data.brand?.trim()||undefined,sizeMl:data.sizeMl?Number(data.sizeMl):undefined,
+        barcode:data.barcode?.trim()||undefined,
+        costPrice:data.costPrice===""?undefined:Number(data.costPrice),
+        sellingPrice:Number(data.sellingPrice),
+        description:data.description?.trim()||undefined,
+      };
+      await api(product?"/admin/products/"+encodeURIComponent(product.id):"/admin/products",{
+        method:product?"PATCH":"POST",body:json(dto),
+      });
+      toast(product?"Product updated":"Product created");
+      await allProducts();await renderProducts();
+    },product?"Update product":"Create product");
+}
+async function loadInventory() {
+  const rows=[];
+  for(let page=1;page<=100;page++){
+    const r=await api("/admin/inventory?limit=100&page="+page);
+    rows.push(...r.data);
+    if(page>=r.pagination.pages)break;
+  }
+  return rows;
+}
+async function renderInventory() {
+  const rows=await loadInventory();
+  $("#main").innerHTML = pageHeader("Inventory", "Track bottles by branch, record deliveries and adjust quantities.",
+    button("stock-in", "Stock in", "primary") + button("stock-out","Stock out") +
+    (allowedEdit()?button("adjust", "Adjustment"):"")) +
+    '<div class="panel"><div class="toolbar"><input id="inventory-search" type="search" placeholder="Filter product or branch…">' +
+    '<span class="muted small">Available = on hand − reserved</span></div><div class="scroll"><table><thead><tr>' +
+    '<th>Product</th><th>Branch</th><th>On hand</th><th>Reserved</th><th>Available</th><th>Reorder at</th><th>Status</th><th>Action</th></tr></thead><tbody id="inventory-list">' +
+    (rows.length ? rows.map(r => '<tr><td><strong>' + h(r.product.name) + '</strong><small>' + h(r.product.sku) +
+    '</small></td><td>' + h(r.branch.name) + '</td><td>' + h(r.quantityOnHand) + '</td><td>' + h(r.quantityReserved) +
+    '</td><td><strong>' + h(r.quantityAvailable) + '</strong></td><td>' + h(r.reorderLevel) +
+    '</td><td>' + statusBadge(r.quantityAvailable<=r.reorderLevel?"LOW":"HEALTHY") + '</td><td>' +
+    (allowedEdit()?button("threshold","Set threshold","outline",'data-product="'+h(r.productId)+'" data-branch="'+h(r.branchId)+'" data-reorder="'+h(r.reorderLevel)+'"'):"") +
+    '</td></tr>').join("") : empty("No stock recorded yet. Add a product and receive its first delivery.",8)) +
+    '</tbody></table></div></div>';
+  $("#main [data-action=stock-in]").onclick = () => stockDialog("stock-in");
+  $("#main [data-action=stock-out]").onclick = () => stockDialog("stock-out");
+  if (allowedEdit()) $("#main [data-action=adjust]").onclick = () => stockDialog("adjustments");
+  $("#inventory-search").oninput = () => {
+    const q=$("#inventory-search").value.toLowerCase();
+    $$("#inventory-list tr").forEach(tr=>tr.style.display=tr.textContent.toLowerCase().includes(q)?"":"none");
+  };
+  $$("[data-action=threshold]").forEach(b => b.onclick = () => {
+    showDialog("Reorder alert threshold", "All shop users will see an alert once the available quantity reaches this number.",
+      field("reorderLevel","Notify at this quantity","number",b.dataset.reorder,'min="0" step="1" required'),
+      async d=>{
+        await api("/admin/inventory/reorder-level",{method:"POST",body:json({
+          productId:b.dataset.product,branchId:b.dataset.branch,reorderLevel:Number(d.reorderLevel),
+        })});
+        toast("Reorder threshold updated");await syncAlerts();await renderInventory();
+      });
+  });
+}
+async function stockDialog(kind) {
+  if(!state.products.length)await allProducts();
+  if(!state.products.length || !state.branches.length) return toast("Create a product and a shop branch first.");
+  const isAdjustment=kind==="adjustments";
+  showDialog(isAdjustment?"Stock adjustment":kind==="stock-in"?"Stock delivery":"Stock-out",
+    isAdjustment?"Positive adds stock; negative removes stock. A reason is required.":"Every stock movement is recorded with your staff identity.",
+    selectField("productId","Product",productOptions()) +
+    selectField("branchId","Branch",branchOptions(),state.user.branchId||state.branches[0].id) +
+    field(isAdjustment?"quantityChange":"quantity",isAdjustment?"Quantity change (e.g. -2)":"Number of bottles","number",isAdjustment?"-1":"1",
+      isAdjustment?'required step="1"':'required min="1" step="1"') +
+    field("note",isAdjustment?"Reason for adjustment":"Note (optional)","text","",isAdjustment?'required minlength="3"':""),
+    async d=>{
+      const payload={productId:d.productId,branchId:d.branchId,note:d.note?.trim()||undefined,
+        ...(isAdjustment?{quantityChange:Number(d.quantityChange)}:{quantity:Number(d.quantity)})};
+      await api("/admin/inventory/"+kind,{method:"POST",body:json(payload)});
+      toast("Stock movement saved and logged.");await syncAlerts();await renderInventory();
+    },"Save stock movement");
+}
+async function renderAlerts() {
+  const history=await api("/admin/alerts?history=true");
+  const active=state.alerts;
+  $("#main").innerHTML=pageHeader("Stock alerts","Every cashier and owner sees low-stock warnings on the shop network.",
+    button("refresh-alerts","Refresh","outline")) +
+    '<div class="panel pad"><div class="section-title"><h2>Currently low (' + active.length + ')</h2><span class="badge warn">Available ≤ reorder level</span></div>' +
+    (active.length ? active.map(a => '<div class="alert-item"><div><strong>' + h(a.product.name) + '</strong><small>' + h(a.product.sku) +
+      ' · ' + h(a.branch.name) + ' · Alert created ' + dateTime(a.createdAt) + '</small></div><div style="text-align:right"><strong>' +
+      h(a.quantityAvailable) + ' left</strong><small>Threshold ' + h(a.reorderLevel) + '</small></div></div>').join("") :
+      '<p class="placeholder-message">No active low-stock alerts.</p>') +
+    '</div><div class="panel pad" style="margin-top:18px"><h2>Alert history</h2><div class="scroll"><table><thead><tr><th>Product</th><th>Shop</th><th>Raised</th><th>Resolved</th><th>Status</th></tr></thead><tbody>' +
+    (history.length ? history.map(a => '<tr><td>' + h(a.product.name) + '<small>' + h(a.product.sku) +
+      '</small></td><td>' + h(a.branch.name) + '</td><td>' + dateTime(a.createdAt) +
+      '</td><td>' + dateTime(a.resolvedAt) + '</td><td>' + statusBadge(a.isActive?"LOW":"RESOLVED") + '</td></tr>').join("") :
+      empty("No alert history yet.",5)) + '</tbody></table></div></div>';
+  $("#main [data-action=refresh-alerts]").onclick=async()=>{await syncAlerts();renderAlerts();};
+}
+async function renderReports() {
+  const period=state.reportPeriod, date=state.reportDate;
+  const report=await api("/admin/reports/sales?period="+encodeURIComponent(period)+"&date="+encodeURIComponent(date));
+  state.lastReport=report;
+  const t=report.totals;
+  $("#main").innerHTML=pageHeader("Sales reports","Local sales insights, cashier performance and discounts. Dates use Lagos time.",
+    button("export-report","Export CSV")+button("print-report","Print report","primary")) +
+    '<div class="panel pad" style="margin-bottom:18px"><div class="toolbar-sm">' +
+    '<label class="field">Period<select id="report-period"><option value="daily"' + (period==="daily"?" selected":"") + '>Daily</option><option value="weekly"' +
+    (period==="weekly"?" selected":"") + '>Weekly</option><option value="monthly"' + (period==="monthly"?" selected":"") + '>Monthly</option></select></label>' +
+    '<label class="field">Choose date<input id="report-date" type="date" value="' + h(date) + '"></label>' +
+    '<span class="muted small">Reporting range: ' + h(report.fromDate) + ' to ' + h(report.toDateExclusive) + ' (exclusive)</span></div></div>' +
+    '<div class="report-grid">' + stat("Net sales",money(t.netSales)) + stat("Paid orders",t.paidOrders) +
+    stat("Units sold",t.unitsSold) + stat("Discounts granted",money(t.discounts)) + '</div>' +
+    '<div class="two-col" style="margin-top:18px"><section class="panel pad"><h2>Cashier sales</h2><div class="scroll"><table><thead><tr><th>Cashier</th><th>Orders</th><th>Sales</th><th>Discounts</th></tr></thead><tbody>' +
+    (report.byCashier.length ? report.byCashier.map(c => '<tr><td>' + h(c.name) + '</td><td>' + c.orders +
+      '</td><td>' + money(c.revenue) + '</td><td>' + money(c.discounts) + '</td></tr>').join("") : empty("No paid orders in this period.",4)) +
+    '</tbody></table></div></section><section class="panel pad"><h2>Payment methods</h2><div class="scroll"><table><thead><tr><th>Method</th><th>Paid total</th></tr></thead><tbody>' +
+    (report.byPaymentMethod.length ? report.byPaymentMethod.map(p => '<tr><td>' + h(p.method.replaceAll("_"," ")) +
+      '</td><td>' + money(p.amount) + '</td></tr>').join("") : empty("No payments in this period.",2)) +
+    '</tbody></table></div><p class="hint">Gross sales: ' + money(t.grossSales) + ' · Pending orders created this period: ' + h(t.pendingOrders) +
+    ' · Average order: ' + money(t.averageOrderValue) + '</p></section></div>' +
+    '<section class="panel pad" style="margin-top:18px"><h2>Best-selling products</h2><div class="scroll"><table><thead><tr><th>Product</th><th>Units</th><th>Revenue before order-wide discounts</th></tr></thead><tbody>' +
+    (report.topProducts.length ? report.topProducts.map(p => '<tr><td>' + h(p.name) + '<small>' + h(p.sku) + '</small></td><td>' +
+      p.units + '</td><td>' + money(p.revenue) + '</td></tr>').join("") : empty("No products sold in this period.",3)) +
+    '</tbody></table></div></section>';
+  $("#report-period").onchange=()=>{state.reportPeriod=$("#report-period").value;renderReports();};
+  $("#report-date").onchange=()=>{state.reportDate=$("#report-date").value||today();renderReports();};
+  $("#main [data-action=print-report]").onclick=()=>window.print();
+  $("#main [data-action=export-report]").onclick=exportReport;
+}
+function exportReport(){
+  const r=state.lastReport;if(!r)return;
+  const rows=[
+    ["House of Scent — "+r.period+" sales report"],
+    ["Range",r.fromDate,r.toDateExclusive],
+    ["Gross sales",r.totals.grossSales],
+    ["Discounts",r.totals.discounts],
+    ["Net sales",r.totals.netSales],
+    ["Paid orders",r.totals.paidOrders],
+    ["Units sold",r.totals.unitsSold],
+    [],
+    ["Cashier","Orders","Revenue","Discounts"],
+    ...r.byCashier.map(x=>[x.name,x.orders,x.revenue,x.discounts]),
+    [],
+    ["Product","SKU","Units","Revenue"],
+    ...r.topProducts.map(x=>[x.name,x.sku,x.units,x.revenue]),
+  ];
+  const csv=rows.map(row=>row.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(",")).join("\r\n");
+  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});const link=document.createElement("a");
+  const url=URL.createObjectURL(blob);link.href=url;link.download="house-of-scent-sales-"+r.period+"-"+r.fromDate+".csv";
+  document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),500);
+}
+async function renderStaff() {
+  if(state.user.role==="STAFF"){
+    $("#main").innerHTML=pageHeader("Staff","Staff account management is restricted to the owner and management.");
+    return;
+  }
+  const users=await api("/admin/users");
+  $("#main").innerHTML=pageHeader("Staff","Manage individual accounts. Every stock movement and sale is attributed to a user.",
+    globalAdmin()?button("add-staff","Add staff","primary"):"") +
+    '<div class="panel"><div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Branch</th><th>Status</th></tr></thead><tbody>' +
+    (users.length?users.map(u=>'<tr><td><strong>'+h(u.name)+'</strong></td><td>'+h(u.email)+'</td><td>'+
+    statusBadge(u.role)+'</td><td>'+h(state.branches.find(b=>b.id===u.branchId)?.name||"All branches")+'</td><td>'+
+    statusBadge(u.isActive?"ACTIVE":"INACTIVE")+'</td></tr>').join(""):empty("No staff accounts found.",5))+'</tbody></table></div></div>';
+  if(globalAdmin())$("#main [data-action=add-staff]").onclick=()=>{
+    const roles=state.user.role==="OWNER"?["ADMIN","MANAGER","STAFF"]:["MANAGER","STAFF"];
+    showDialog("Add staff account","Staff must have their own account. Managers and cashiers need a branch.",
+      field("name","Full name","text","","required") +
+      field("email","Email","email","","required") +
+      field("password","Temporary password (min 10 characters)","password","","required minlength='10'") +
+      selectField("role","Role",roles.map(x=>({value:x,label:x}))) +
+      selectField("branchId","Assigned branch",[{value:"",label:"All branches (admin only)"},...branchOptions()]),
+      async d=>{
+        await api("/admin/users",{method:"POST",body:json({
+          name:d.name,email:d.email,password:d.password,role:d.role,branchId:d.branchId||undefined,
+        })});
+        toast("Staff account created.");await renderStaff();
+      },"Create staff account");
+  };
+}
+async function renderSettings() {
+  const s=state.settings=await api("/admin/settings");
+  const canEdit=globalAdmin();
+  $("#main").innerHTML=pageHeader("Business settings","Edit the details on every new receipt. Paid receipts retain their original branding.") +
+    '<div class="two-col"><section class="panel pad"><h2>Receipt identity</h2>' +
+    '<form id="settings-form"><div class="form-grid">' +
+    field("shopName","Business name","text",s.shopName,"required") +
+    field("phone","Shop telephone","text",s.phone,"required") +
+    field("address","Full shop address","text",s.address,'required class="wide"') +
+    field("city","Location / city","text",s.city,"required") +
+    field("footerText","Receipt footer message","text",s.footerText) +
+    '<label class="field wide">Change logo (PNG, JPEG or WebP, maximum 500 KB)<input id="logo-file" type="file" accept="image/png,image/jpeg,image/webp" '+
+    (canEdit?"":'disabled')+'></label></div>' +
+    (canEdit?'<div class="form-actions"><button class="btn primary">Save business details</button></div>':
+    '<p class="hint">Only the owner or an administrator can change receipt branding.</p>') +
+    '</form></section><section class="panel pad"><h2>Current receipt header</h2><img class="logo-preview" src="'+h(s.logoUrl)+
+    '" alt="Shop logo"><h3>'+h(s.shopName)+'</h3><p class="muted">'+h(s.address)+'<br>'+h(s.city)+' · '+h(s.phone)+'</p>' +
+    '<p class="hint">The initial address and logo are demonstrations. Replace them here before using customer receipts.</p></section></div>';
+  if(!canEdit){$$("#settings-form input").forEach(x=>x.disabled=true);return;}
+  $("#settings-form").onsubmit=async event=>{
+    event.preventDefault();
+    const form=event.currentTarget;
+    const d=Object.fromEntries(new FormData(form).entries());
+    const file=$("#logo-file").files[0];
+    let logoUrl;
+    if(file){
+      if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>500000) return toast("Use a PNG, JPEG or WebP logo smaller than 500 KB.");
+      logoUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error("Could not load logo"));reader.readAsDataURL(file);});
+    }
+    const submit=form.querySelector("button[type=submit]");submit.disabled=true;
+    try{
+      state.settings=await api("/admin/settings",{method:"PATCH",body:json({
+        shopName:d.shopName?.trim(),phone:d.phone?.trim(),city:d.city?.trim(),
+        address:d.address?.trim(),footerText:d.footerText?.trim(),...(logoUrl?{logoUrl}:{})
+      })});
+      $("#brand-logo").src=state.settings.logoUrl;
+      toast("Business settings updated. Future receipts use the new details.");await renderSettings();
+    }catch(error){toast(error.message);}finally{submit.disabled=false;}
+  };
+}
+setInterval(async()=>{
+  if(!state.user)return;
+  const before=state.alerts.length;
+  await syncAlerts();
+  if(state.page==="alerts"&&before!==state.alerts.length)await renderAlerts();
+},15000);
+if(state.token)boot();
