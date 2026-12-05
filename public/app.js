@@ -47,8 +47,12 @@ function isOwner() { return state.user?.role === "OWNER"; }
 function applyRoleNavigation() {
   const checkout = $('[data-page="checkout"]');
   const reports = $('[data-page="reports"]');
+  const staff = $('[data-page="staff"]');
+  const settings = $('[data-page="settings"]');
   if (checkout) checkout.hidden = isOwner();
   if (reports) reports.hidden = !isOwner();
+  if (staff) staff.hidden = !allowedEdit();
+  if (settings) settings.hidden = !allowedEdit();
 }
 function pageHeader(title, description, actions = "") {
   return '<header class="page-header"><div><span class="eyebrow">HOUSE OF SCENT</span><h1>' + h(title) +
@@ -114,7 +118,10 @@ async function boot() {
   try {
     state.user = await api("/admin/auth/me");
     applyRoleNavigation();
-    const [branches, settings] = await Promise.all([api("/admin/branches"), api("/admin/settings")]);
+    const settingsRequest = allowedEdit()
+      ? api("/admin/settings")
+      : api("/admin/settings/receipt-branding");
+    const [branches, settings] = await Promise.all([api("/admin/branches"), settingsRequest]);
     state.branches = branches.filter(b => b.isActive);
     state.settings = settings;
     $("#login-screen").classList.add("hidden");
@@ -153,6 +160,10 @@ async function navigate(page) {
     toast("Sales reports are restricted to the owner.");
     page = "overview";
   }
+  if ((page === "staff" || page === "settings") && !allowedEdit()) {
+    toast("This section is available to management only.");
+    page = "overview";
+  }
   state.page = page;
   $("#crumb").textContent = titles[page] || page;
   $$("[data-page]").forEach(b => b.classList.toggle("active", b.dataset.page === page));
@@ -171,9 +182,9 @@ async function render() {
       case "activity": await renderActivity(); break;
       case "alerts": await renderAlerts(); break;
       case "reports": if (isOwner()) await renderReports(); else await renderOverview(); break;
-      case "staff": await renderStaff(); break;
+      case "staff": if (allowedEdit()) await renderStaff(); else await renderOverview(); break;
       case "branches": await renderBranches(); break;
-      case "settings": await renderSettings(); break;
+      case "settings": if (allowedEdit()) await renderSettings(); else await renderOverview(); break;
       default: await renderOverview();
     }
   } catch (error) {
@@ -798,10 +809,7 @@ function exportReport(){
   document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),500);
 }
 async function renderStaff() {
-  if(state.user.role==="STAFF"){
-    $("#main").innerHTML=pageHeader("Staff","Staff account management is restricted to the owner and management.");
-    return;
-  }
+  if (!allowedEdit()) { await renderOverview(); return; }
   const users=await api("/admin/users");
   $("#main").innerHTML=pageHeader("Staff","Manage individual accounts. Every stock movement and sale is attributed to a user.",
     globalAdmin()?button("add-staff","Add staff","primary"):"") +
@@ -844,6 +852,7 @@ async function renderStaff() {
   };
 }
 async function renderSettings() {
+  if (!allowedEdit()) { await renderOverview(); return; }
   const s=state.settings=await api("/admin/settings");
   const canEdit=globalAdmin();
   $("#main").innerHTML=pageHeader("Business settings","Edit the details on every new receipt. Paid receipts retain their original branding.") +
