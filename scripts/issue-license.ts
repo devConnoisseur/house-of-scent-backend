@@ -89,8 +89,12 @@ function main(): void {
     process.cwd(),
     argument('private-key') ?? '.secrets/license-private.pem',
   );
-  const publicKeyPath = argument('public-key')
-    ? resolve(process.cwd(), argument('public-key')!)
+  const requestedPublicKeyPath = argument('public-key');
+  if (requestedPublicKeyPath && process.env.NODE_ENV !== 'test') {
+    throw new Error('--public-key is reserved for automated tests. Normal issuance must verify against the public key bundled with House of Scent.');
+  }
+  const publicKeyPath = requestedPublicKeyPath
+    ? resolve(process.cwd(), requestedPublicKeyPath)
     : undefined;
   const privateKey = readFileSync(privateKeyPath, 'utf8');
   const publicKeyPem = publicKeyPath
