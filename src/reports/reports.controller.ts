@@ -11,7 +11,11 @@ type AuthenticatedRequest = Request & { user: AdminJwtPayload };
 @ApiTags('Sales reports') @ApiBearerAuth() @UseGuards(JwtAuthGuard,RolesGuard) @Controller('admin/reports')
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
-  @Get('sales') @Roles(UserRole.OWNER,UserRole.ADMIN,UserRole.MANAGER,UserRole.STAFF)
+  @Get('my-daily-sales') @Roles(UserRole.STAFF)
+  myDailySales(@Req() req:AuthenticatedRequest){
+    return this.reports.myDailySales(req.user.sub);
+  }
+  @Get('sales') @Roles(UserRole.OWNER)
   sales(@Query() q:SalesReportQueryDto,@Req() req:AuthenticatedRequest){
     return this.reports.sales(q,{role:req.user.role as UserRole,branchId:req.user.branchId});
   }
