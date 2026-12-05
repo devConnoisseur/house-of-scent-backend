@@ -13,6 +13,9 @@ async function bootstrap(): Promise<void> {
 
   app.setGlobalPrefix('api/v1');
   app.useStaticAssets(resolve(process.cwd(), 'public'));
+  // Supports editable 500 KB receipt-logo uploads while bounding all JSON request sizes.
+  app.useBodyParser('json', { limit: '1mb' });
+  app.useBodyParser('urlencoded', { extended: true, limit: '1mb' });
   app.enableShutdownHooks();
   app.use(helmet({ contentSecurityPolicy: false }));
   app.enableCors({
