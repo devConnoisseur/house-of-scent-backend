@@ -112,6 +112,13 @@ if ($LASTEXITCODE -ne 0 -and (($bootstrapOutput | Out-String) -notmatch "An owne
   throw "The owner account could not be created: $($bootstrapOutput | Out-String)"
 }
 
+# Bootstrap credentials are one-time secrets. Remove them from the local env file
+# and recreate the app container so they are no longer present in its environment.
+$remainingEnv = [System.IO.File]::ReadAllLines($EnvFile) |
+  Where-Object { $_ -notmatch '^BOOTSTRAP_OWNER_(NAME|EMAIL|PASSWORD)=' }
+[System.IO.File]::WriteAllLines($EnvFile, $remainingEnv, (New-Object System.Text.UTF8Encoding($false)))
+Invoke-Compose @("up", "-d", "--force-recreate", "app")
+
 try {
   if (-not (Get-NetFirewallRule -DisplayName "House of Scent - Private LAN" -ErrorAction SilentlyContinue)) {
     New-NetFirewallRule -DisplayName "House of Scent - Private LAN" -Direction Inbound -Action Allow -Protocol TCP -LocalPort $port -Profile Private | Out-Null
