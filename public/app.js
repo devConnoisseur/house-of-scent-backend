@@ -12,7 +12,7 @@ const state = {
   orderStatus: "PENDING_PAYMENT", reportPeriod: "daily", reportDate: today(), lastReport: null,
 };
 const titles = { overview: "Overview", checkout: "New sale", orders: "Orders", products: "Products",
-  inventory: "Inventory", activity: "Activity log", alerts: "Stock alerts", reports: "Sales reports", staff: "Staff", settings: "Business settings" };
+  inventory: "Inventory", activity: "Activity log", alerts: "Stock alerts", reports: "Sales reports", branches: "Shop locations", staff: "Staff", settings: "Business settings" };
 
 async function api(path, options = {}) {
   const response = await fetch("/api/v1" + path, { ...options, headers: {
@@ -156,6 +156,7 @@ async function render() {
       case "alerts": await renderAlerts(); break;
       case "reports": await renderReports(); break;
       case "staff": await renderStaff(); break;
+      case "branches": await renderBranches(); break;
       case "settings": await renderSettings(); break;
       default: await renderOverview();
     }
@@ -225,6 +226,10 @@ async function renderCheckout() {
   if (!state.branches.length) {
     $("#main").innerHTML = pageHeader("New sale", "Create your first shop branch before taking orders.") +
       '<section class="panel pad"><p>No active shop branch is available. Ask the owner to create one.</p></section>';
+    if (globalAdmin()) {
+      const action=document.createElement("button");action.className="btn primary";action.textContent="Create shop location";
+      action.onclick=()=>navigate("branches");$("#main section").appendChild(action);
+    }
     return;
   }
   if (!state.products.length) await allProducts();
@@ -738,4 +743,38 @@ async function renderActivity(){
     $$("#activity-table tr").forEach(r=>r.style.display=r.textContent.toLowerCase().includes(q)?"":"none");
   };
   $("#main [data-action=refresh-activity]").onclick=renderActivity;
+}
+
+
+async function renderBranches() {
+  const branches = await api("/admin/branches");
+  state.branches = branches.filter(b => b.isActive);
+  $("#main").innerHTML = pageHeader("Shop locations", "Configure the main shop and its stock location.",
+    globalAdmin()?button("add-branch","Add shop location","primary"):"") +
+    '<section class="panel"><div class="scroll"><table><thead><tr><th>Shop</th><th>Code</th><th>Address</th><th>Status</th><th>Actions</th></tr></thead><tbody>' +
+    (branches.length ? branches.map(b=>'<tr><td><strong>'+h(b.name)+'</strong></td><td>'+h(b.code)+'</td><td>'+h(b.address||"—")+'</td><td>'+statusBadge(b.isActive?"ACTIVE":"INACTIVE")+'</td><td>'+(globalAdmin()?button("edit-branch","Edit","outline",'data-id="'+h(b.id)+'"'):"")+'</td></tr>').join("") : empty("No shop locations. Create one to begin.",5)) +
+    '</tbody></table></div></section>';
+  if (globalAdmin()) {
+    $("#main [data-action=add-branch]").onclick = () => branchDialog();
+    $$("[data-action=edit-branch]").forEach(btn=>btn.onclick=()=>branchDialog(branches.find(b=>b.id===btn.dataset.id)));
+  }
+}
+function branchDialog(existing) {
+  const b=existing||{};
+  showDialog(existing?"Edit shop location":"Create shop location",
+    "Cashiers can access stock from the branch assigned to their account.",
+    field("name","Shop name","text",b.name||"House of Scent — Main Shop",'required minlength="2"') +
+    field("code","Short unique code","text",b.code||"HOS-MAIN",'required minlength="2"') +
+    field("address","Shop address","text",b.address||"12 Sample Avenue (DEMO), Lekki, Lagos, Nigeria") +
+    (existing?selectField("isActive","Status",[{value:"true",label:"Active"},{value:"false",label:"Inactive"}],String(b.isActive)):""),
+    async values => {
+      await api(existing?"/admin/branches/"+encodeURIComponent(existing.id):"/admin/branches",{
+        method:existing?"PATCH":"POST",
+        body:json({ name:values.name.trim(), code:values.code.trim(),
+          address:values.address?.trim() || undefined,
+          ...(existing?{isActive:values.isActive==="true"}:{}) }),
+      });
+      toast(existing?"Shop updated":"Shop location created.");
+      await renderBranches();
+    }, existing?"Save changes":"Create shop");
 }
