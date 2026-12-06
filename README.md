@@ -36,7 +36,7 @@ A native Windows x64 installer is built by the **Windows Installer** GitHub Acti
 
 **Network safety:** the application listens on the shop LAN. The installer creates a Windows Firewall rule for the selected app port on the Private profile and Local Subnet only. PostgreSQL listens on loopback and is not exposed to the LAN. Do not forward the app port through the router or expose it to the public internet.
 
-**Local data:** PostgreSQL data, the app configuration and logs live under `C:\\ProgramData\\HouseOfScent`. Normal upgrades preserve this directory. Uninstall stops the app and database services but deliberately preserves the database and configuration so a reinstall can recover the shop. Back up this folder and keep separate verified backups before hardware replacement or OS reinstallation.
+**Local data:** PostgreSQL data, the app configuration and logs live under `C:\ProgramData\HouseOfScent`. Normal upgrades preserve this directory. Uninstall stops the app and database services but deliberately preserves the database and configuration so a reinstall can recover the shop. The installer creates an initial PostgreSQL backup and schedules daily backups at 2:00 AM, retaining 30 days under `C:\ProgramData\HouseOfScent\backups`. Copy backups to a separate USB drive or another safe location; same-disk backups do not protect against disk failure. Keep separate verified backups before hardware replacement or OS reinstallation.
 
 **License security:** the installer contains the vendor's public verification key only. The private signing key remains on the vendor workstation and must never be included in a customer installer or repository. The first launch shows the installation ID and activation screen; no cloud connection is required.
 
