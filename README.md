@@ -1,6 +1,6 @@
-# House of Scent — Offline-capable shop inventory and sales
+# Offline Inventory & Sales Management
 
-An internal, local-network retail application: all four shop laptops use a browser to connect to one shop PC hosting **NestJS + PostgreSQL**. Internet is not required for normal cash sales, manually verified transfer receipts, stock alerts and reports.
+A white-label, local-network inventory and retail application. Each business installation has its own identity, logo, website colours, receipts, users, products and inventory. Shop computers use a browser to connect to one local server PC hosting **NestJS + PostgreSQL**. Internet is not required for normal in-store operations, manually verified transfer receipts, stock alerts and reports.
 
 Customer storefront, public checkout and payment-gateway integration are deliberately out of scope.
 
@@ -11,7 +11,8 @@ Customer storefront, public checkout and payment-gateway integration are deliber
 - **Inventory:** stock-in, stock-out and manual adjustments; separate branch balances; reserved stock; every movement attributed to a staff account.
 - **Sales:** every cashier can create a pending order, enter quantity (including 12, 30 or 40), offer a one-off unit price, apply a fixed discount and record the reason. Catalogue price remains unchanged.
 - **Order lifecycle:** creating an unpaid shop order reserves stock. Marking it PAID after verifying the payment removes reserved units from on-hand exactly once. Cancelling an unpaid order releases reservations.
-- **Receipts:** unique number, cashier, timestamp, item quantities and prices, discounts, payment method, logo, address, city and phone. The logo and contact info are editable in Business settings. Paid receipts retain the branding snapshot from payment time.
+- **White-label business identity:** configure the business / website name, upload a logo, and choose primary, secondary and accent HEX colours. The login screen, browser title and favicon, sidebar, page headers, navigation, action buttons and highlights update from the saved settings. Text contrast is selected automatically for custom colours.
+- **Receipts:** unique number, cashier, timestamp, item quantities and prices, discounts, payment method, business name, logo, address, city, phone and footer. These details are editable in Business settings. Paid receipts retain the branding snapshot from payment time.
 - **Printing:** receipt launches the browser's native print dialog with an 80mm thermal layout. Choose your installed USB or network printer. Automatic silent printing depends on explicit browser/kiosk and printer configuration; not performed by the API.
 - **Stock alerts:** persistent alerts created when available stock reaches/breaches its reorder level. Owner/admin see all branches; each cashier sees their branch. Browser polls the LAN server every 15 seconds; alerts resolve after restocking or cancellation.
 - **Reports:** daily, weekly and monthly confirmed sales (Africa/Lagos dates), discounts, quantities, payment-method and cashier breakdowns, top products. Print or download CSV.
@@ -33,7 +34,7 @@ Bank transfers are marked paid only after a staff member has manually verified r
 5. Create the one-time owner: `docker compose exec app npm run admin:bootstrap-owner`.
 6. Open `http://localhost:3000` in a browser. Swagger is `http://localhost:3000/docs`.
 7. Owner creates the shop branch, staff users, products and initial stock.
-8. **Owner must replace the demonstration logo, address and phone** under Business settings before printing real customer receipts.
+8. **Owner or admin should configure the business name, logo, brand colours, address and phone** under Business settings before using the application with staff or printing real customer receipts.
 
 On the other three laptops (same Wi-Fi), open `http://SERVER_LAN_IP:3000`. They need only a browser, not Git, source code, Docker or a database. Give the server a DHCP reservation/static LAN address, leave it powered on, allow inbound TCP 3000 **only on the private LAN**, and do not forward the port through the router. Keep PostgreSQL bound to 127.0.0.1 on the shop server.
 
@@ -77,7 +78,7 @@ All are under `/api/v1` and require staff login (except `/admin/auth/login`).
 - `GET /admin/inventory`; `POST /admin/inventory/stock-in`, `/stock-out`, `/adjustments`, `/reorder-level`; `GET /admin/inventory/movements`
 - `POST /admin/orders`, `GET /admin/orders`, `GET /admin/orders/:id`, `POST /admin/orders/:id/mark-paid`, `POST /admin/orders/:id/cancel`, `GET /admin/orders/:id/receipt`
 - `GET /admin/alerts?history=true`; `GET /admin/reports/sales?period=daily|weekly|monthly&date=YYYY-MM-DD`
-- `GET/PATCH /admin/settings`; `GET /admin/dashboard/summary`
+- `GET/PATCH /admin/settings`; `GET /admin/settings/receipt-branding`; public read-only `GET /public/branding`; `GET /admin/dashboard/summary`
 
 ## Receipt printer setup
 

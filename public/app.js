@@ -6,6 +6,13 @@ const h = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&a
 const money = (value) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 }).format(Number(value || 0));
 const dateTime = (value) => value ? new Date(value).toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" }) : "—";
 const today = () => new Date(Date.now() + 3600000).toISOString().slice(0, 10);
+const DEFAULT_BRANDING = {
+  shopName: "Your Business",
+  logoUrl: "/assets/business-placeholder.svg",
+  primaryColor: "#0B2A1E",
+  secondaryColor: "#0E3B2A",
+  accentColor: "#B8F35A",
+};
 const state = {
   token: sessionStorage.getItem("hos_token"), user: null, branches: [], products: [],
   settings: null, alerts: [], cart: [], orderDraft: {}, page: "overview",
@@ -38,6 +45,63 @@ async function api(path, options = {}) {
   return result;
 }
 const json = (value) => JSON.stringify(value);
+function normalizeBrandColor(value, fallback) {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+}
+function contrastText(hex) {
+  const value = normalizeBrandColor(hex, "#0B2A1E").slice(1);
+  const channels = [0, 2, 4].map(offset => parseInt(value.slice(offset, offset + 2), 16) / 255);
+  const linear = channels.map(channel => channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4));
+  const luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  const whiteContrast = 1.05 / (luminance + 0.05);
+  const darkContrast = (luminance + 0.05) / 0.05;
+  return whiteContrast >= darkContrast ? "#FFFFFF" : "#0B1A13";
+}
+function safeBusinessLogo(value) {
+  if (typeof value === "string" && /^data:image\/(?:png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(value)) return value;
+  if (typeof value === "string" && /^\/assets\/[a-zA-Z0-9._-]+\.svg$/.test(value)) return value;
+  return DEFAULT_BRANDING.logoUrl;
+}
+function applyBranding(branding) {
+  const source = branding || {};
+  const shopName = String(source.shopName || DEFAULT_BRANDING.shopName).trim() || DEFAULT_BRANDING.shopName;
+  const logoUrl = safeBusinessLogo(source.logoUrl);
+  const primary = normalizeBrandColor(source.primaryColor, DEFAULT_BRANDING.primaryColor);
+  const secondary = normalizeBrandColor(source.secondaryColor, DEFAULT_BRANDING.secondaryColor);
+  const accent = normalizeBrandColor(source.accentColor, DEFAULT_BRANDING.accentColor);
+  const root = document.documentElement;
+  root.style.setProperty("--forest", primary);
+  root.style.setProperty("--pine", secondary);
+  root.style.setProperty("--lime", accent);
+  root.style.setProperty("--on-forest", contrastText(primary));
+  root.style.setProperty("--on-pine", contrastText(secondary));
+  root.style.setProperty("--on-lime", contrastText(accent));
+  document.title = shopName + " · Inventory";
+  const theme = document.querySelector('meta[name="theme-color"]');
+  if (theme) theme.content = primary;
+  const favicon = $("#business-favicon");
+  if (favicon) {
+    favicon.href = logoUrl;
+    const imageType = /^data:image\/(png|jpeg|webp);/.exec(logoUrl);
+    favicon.type = imageType ? "image/" + imageType[1] : "image/svg+xml";
+  }
+  $$("[data-business-logo]").forEach(image => {
+    image.src = logoUrl;
+    image.alt = shopName + " logo";
+  });
+  $$("[data-business-name]").forEach(element => { element.textContent = shopName; });
+  const crumb = $("#business-crumb");
+  if (crumb) crumb.textContent = shopName.toUpperCase() + " /";
+}
+async function loadPublicBranding() {
+  try {
+    const branding = await api("/public/branding");
+    state.settings = { ...(state.settings || {}), ...branding };
+    applyBranding(state.settings);
+  } catch (_) {
+    applyBranding(DEFAULT_BRANDING);
+  }
+}
 function showLicenseGate(status) {
   $("#login-screen").classList.add("hidden");
   $("#app").classList.add("hidden");
@@ -51,6 +115,7 @@ function showLicenseGate(status) {
 
 async function initializeApplication() {
   try {
+    await loadPublicBranding();
     const license = await api("/admin/licensing/status");
     if (license.enforcementEnabled && !["ACTIVE", "GRACE_PERIOD"].includes(license.status)) {
       showLicenseGate(license);
@@ -63,7 +128,7 @@ async function initializeApplication() {
   } catch (_) {
     showLicenseGate({
       status: "CHECK_FAILED",
-      message: "House of Scent could not check its local license status. Check that the shop server is running, then refresh.",
+      message: "This installation could not check its local license status. Check that the shop server is running, then refresh.",
     });
   }
 }
@@ -124,7 +189,8 @@ function applyRoleNavigation() {
   if (settings) settings.hidden = !allowedEdit();
 }
 function pageHeader(title, description, actions = "") {
-  return '<header class="page-header"><div><span class="eyebrow">HOUSE OF SCENT</span><h1>' + h(title) +
+  const businessName = state.settings?.shopName || DEFAULT_BRANDING.shopName;
+  return '<header class="page-header"><div><span class="eyebrow" data-business-name>' + h(businessName) + '</span><h1>' + h(title) +
     '</h1><p>' + h(description) + '</p></div><div class="actions">' + actions + '</div></header>';
 }
 function empty(message, columns = 1) { return '<tr><td class="empty" colspan="' + columns + '">' + h(message) + '</td></tr>'; }
@@ -193,11 +259,11 @@ async function boot() {
     const [branches, settings] = await Promise.all([api("/admin/branches"), settingsRequest]);
     state.branches = branches.filter(b => b.isActive);
     state.settings = settings;
+    applyBranding(settings);
     $("#login-screen").classList.add("hidden");
     $("#app").classList.remove("hidden");
     $("#user-name").textContent = state.user.name;
     $("#user-role").textContent = state.user.role;
-    $("#brand-logo").src = state.settings.logoUrl || "/assets/hos-placeholder.svg";
     await syncAlerts();
     await render();
   } catch (error) {
@@ -381,7 +447,7 @@ async function renderOwnerOverview() {
 
   $("#main").innerHTML =
     '<div class="owner-overview">' +
-      pageHeader("Owner overview", "Business performance across all House of Scent locations.") +
+      pageHeader("Owner overview", "Business performance across all " + (state.settings?.shopName || "business") + " locations.") +
       '<div class="stats-grid">' +
         metric("Today’s sales", money(daily.totals.netSales), daily.totals.paidOrders + " paid orders · Lagos time") +
         metric("Paid orders today", daily.totals.paidOrders, daily.totals.unitsSold + " units sold") +
@@ -653,15 +719,16 @@ async function printOrder(id) {
 }
 function writeReceiptWindow(popup, receipt) {
   const s = receipt.receiptBrand || state.settings || {};
-  let logo = s.logoUrl || "/assets/hos-placeholder.svg";
+  const businessName = s.shopName || DEFAULT_BRANDING.shopName;
+  let logo = safeBusinessLogo(s.logoUrl);
   if (logo.startsWith("/assets/")) logo = location.origin + logo;
-  if (!logo.startsWith("data:image/") && !logo.startsWith(location.origin + "/assets/")) logo = location.origin + "/assets/hos-placeholder.svg";
+  if (!logo.startsWith("data:image/") && !logo.startsWith(location.origin + "/assets/")) logo = location.origin + "/assets/business-placeholder.svg";
   const products = receipt.items.map(i => '<tr><td>' + h(i.productName) + '<small>' + h(i.sku) + '</small><small>' +
     h(i.quantity) + ' × ' + money(i.unitPrice) + '</small></td><td>' + money(i.lineTotal) + '</td></tr>').join("");
   const method = receipt.payments?.find(p => p.status === "CONFIRMED")?.method || "—";
   const markup = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Receipt ' + h(receipt.receiptNumber) +
     '</title><style>@page{size:80mm auto;margin:4mm}*{box-sizing:border-box}body{font:12px/1.45 Arial,sans-serif;width:72mm;margin:0 auto;color:#111}.center{text-align:center}img{max-width:55mm;max-height:22mm;object-fit:contain}h2{font-size:15px;letter-spacing:1px;margin:3px 0}.sub{font-size:10px;color:#555}hr{border:0;border-top:1px dashed #777;margin:11px 0}.row{display:flex;justify-content:space-between;gap:8px;margin:4px 0}table{width:100%;border-collapse:collapse}td{text-align:left;padding:7px 0;vertical-align:top;border-bottom:1px dotted #aaa}td:last-child{text-align:right;white-space:nowrap}small{display:block;color:#555}.total{font-size:16px;font-weight:800}.paid{border:1px solid #333;display:inline-block;padding:3px 13px;font-weight:bold;letter-spacing:2px;margin:10px}.foot{font-size:11px;margin:15px 0}@media screen{body{padding:18px;box-shadow:0 0 12px #ddd;margin:20px auto;background:white}}@media print{body{padding:0;box-shadow:none}}</style></head><body>' +
-    '<div class="center"><img src="' + h(logo) + '" alt="House of Scent logo"><h2>' + h(s.shopName || "House of Scent") +
+    '<div class="center"><img src="' + h(logo) + '" alt="' + h(businessName) + ' logo"><h2>' + h(businessName) +
     '</h2><div class="sub">' + h(s.address || "") + '</div><div class="sub">' + h(s.city || "") + ' · ' + h(s.phone || "") +
     '</div><div class="paid">PAID</div></div><hr>' +
     '<div class="row"><span>Receipt</span><strong>' + h(receipt.receiptNumber) + '</strong></div>' +
@@ -674,7 +741,7 @@ function writeReceiptWindow(popup, receipt) {
     '<div class="row"><span>Total discounts</span><span>−' + money(receipt.discount) + '</span></div>' +
     '<div class="row total"><span>TOTAL PAID</span><span>' + money(receipt.total) + '</span></div><hr>' +
     '<p class="center foot">' + h(s.footerText || "Thank you for shopping with us.") + '</p>' +
-    '<p class="center sub">House of Scent · Official shop receipt</p>' +
+    '<p class="center sub">' + h(businessName) + ' · Receipt</p>' +
     '<script>window.onload=function(){setTimeout(function(){window.focus();window.print()},500)};<\/script></body></html>';
   popup.document.open();
   popup.document.write(markup);
@@ -859,7 +926,7 @@ async function renderReports() {
 function exportReport(){
   const r=state.lastReport;if(!r)return;
   const rows=[
-    ["House of Scent — "+r.period+" sales report"],
+    [(state.settings?.shopName || "Business") + " — " + r.period + " sales report"],
     ["Range",r.fromDate,r.toDateExclusive],
     ["Gross sales",r.totals.grossSales],
     ["Discounts",r.totals.discounts],
@@ -921,45 +988,186 @@ async function renderStaff() {
       },"Create staff account");
   };
 }
+function colorSettingField(name, label, value, description) {
+  return '<label class="field color-setting"><span>' + h(label) + '</span><div class="color-input-row">' +
+    '<input class="color-picker" type="color" name="' + h(name) + '" value="' + h(value) + '" aria-label="' + h(label) + '">' +
+    '<input class="color-hex" type="text" data-color-hex="' + h(name) + '" value="' + h(value) +
+    '" maxlength="7" pattern="#[0-9A-Fa-f]{6}" aria-label="' + h(label) + ' HEX value" required></div>' +
+    '<small>' + h(description) + '</small></label>';
+}
 async function renderSettings() {
   if (!allowedEdit()) { await renderOverview(); return; }
-  const s=state.settings=await api("/admin/settings");
-  const canEdit=globalAdmin();
-  $("#main").innerHTML=pageHeader("Business settings","Edit the details on every new receipt. Paid receipts retain their original branding.") +
-    '<div class="two-col"><section class="panel pad"><h2>Receipt identity</h2>' +
-    '<form id="settings-form"><div class="form-grid">' +
-    field("shopName","Business name","text",s.shopName,"required") +
-    field("phone","Shop telephone","text",s.phone,"required") +
-    field("address","Full shop address","text",s.address,'required class="wide"') +
-    field("city","Location / city","text",s.city,"required") +
-    field("footerText","Receipt footer message","text",s.footerText) +
-    '<label class="field wide">Change logo (PNG, JPEG or WebP, maximum 500 KB)<input id="logo-file" type="file" accept="image/png,image/jpeg,image/webp" '+
-    (canEdit?"":'disabled')+'></label></div>' +
-    (canEdit?'<div class="form-actions"><button class="btn primary">Save business details</button></div>':
-    '<p class="hint">Only the owner or an administrator can change receipt branding.</p>') +
-    '</form></section><section class="panel pad"><h2>Current receipt header</h2><img class="logo-preview" src="'+h(s.logoUrl)+
-    '" alt="Shop logo"><h3>'+h(s.shopName)+'</h3><p class="muted">'+h(s.address)+'<br>'+h(s.city)+' · '+h(s.phone)+'</p>' +
-    '<p class="hint">The initial address and logo are demonstrations. Replace them here before using customer receipts.</p></section></div>';
-  if(!canEdit){$$("#settings-form input").forEach(x=>x.disabled=true);return;}
-  $("#settings-form").onsubmit=async event=>{
-    event.preventDefault();
-    const form=event.currentTarget;
-    const d=Object.fromEntries(new FormData(form).entries());
-    const file=$("#logo-file").files[0];
-    let logoUrl;
-    if(file){
-      if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>500000) return toast("Use a PNG, JPEG or WebP logo smaller than 500 KB.");
-      logoUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error("Could not load logo"));reader.readAsDataURL(file);});
+  const s = state.settings = await api("/admin/settings");
+  applyBranding(s);
+  const canEdit = globalAdmin();
+  const logo = safeBusinessLogo(s.logoUrl);
+  const primary = normalizeBrandColor(s.primaryColor, DEFAULT_BRANDING.primaryColor);
+  const secondary = normalizeBrandColor(s.secondaryColor, DEFAULT_BRANDING.secondaryColor);
+  const accent = normalizeBrandColor(s.accentColor, DEFAULT_BRANDING.accentColor);
+  const businessName = s.shopName || DEFAULT_BRANDING.shopName;
+  $("#main").innerHTML = pageHeader("Business settings",
+    "Make this installation your own. Your business identity, logo and colours update the whole application and future receipts.") +
+    '<form id="settings-form" class="branding-settings">' +
+      '<div class="branding-settings-grid">' +
+        '<section class="panel pad"><div class="section-title"><h2>Business identity & receipts</h2><span class="badge">Business profile</span></div>' +
+          '<p class="muted small">These details appear across the application and on receipts created after you save.</p>' +
+          '<div class="form-grid">' +
+            field("shopName", "Business / website name", "text", businessName, 'required minlength="2" maxlength="120"') +
+            field("phone", "Business telephone", "text", s.phone || "", 'maxlength="40"') +
+            field("address", "Full business address", "text", s.address || "", 'maxlength="300"') +
+            field("city", "Location / city", "text", s.city || "", 'maxlength="80"') +
+            field("footerText", "Receipt footer message", "text", s.footerText || "", 'maxlength="240"') +
+            '<label class="field wide">Business logo (PNG, JPEG or WebP, maximum 500 KB)' +
+              '<input id="logo-file" type="file" accept="image/png,image/jpeg,image/webp" ' + (canEdit ? "" : "disabled") + '>' +
+              '<small>Use a transparent PNG for the cleanest result. The same logo is used in the sidebar, sign-in screen, browser icon and receipts.</small></label>' +
+          '</div>' +
+          '<div class="logo-actions"><img id="settings-logo-preview" class="logo-preview" src="' + h(logo) + '" alt="' + h(businessName) + ' logo">' +
+            '<button class="btn outline small-btn" id="reset-logo" type="button" ' + (canEdit ? "" : "disabled") + '>Use generic logo</button></div>' +
+        '</section>' +
+        '<section class="panel pad"><div class="section-title"><h2>Website appearance</h2><span class="badge">Live preview</span></div>' +
+          '<p class="muted small">Choose your brand colours. The sidebar, buttons, active navigation and highlights will use these colours. Text contrast is adjusted automatically.</p>' +
+          '<div class="form-grid">' +
+            colorSettingField("primaryColor", "Primary colour", primary, "Main navigation and brand surfaces.") +
+            colorSettingField("secondaryColor", "Secondary colour", secondary, "Buttons and supporting actions.") +
+            colorSettingField("accentColor", "Accent colour", accent, "Active navigation and important highlights.") +
+          '</div>' +
+          '<div class="branding-preview-wrap"><div class="section-title"><h3>Application preview</h3><span class="muted small" id="preview-browser-title">' + h(businessName) + ' · Inventory</span></div>' +
+            '<div class="branding-preview" id="branding-preview" style="--preview-primary:' + h(primary) + ';--preview-secondary:' + h(secondary) + ';--preview-accent:' + h(accent) +
+              ';--preview-on-primary:' + contrastText(primary) + ';--preview-on-secondary:' + contrastText(secondary) +
+              ';--preview-on-accent:' + contrastText(accent) + '">' +
+              '<aside class="branding-preview-sidebar"><img id="preview-logo" src="' + h(logo) + '" alt=""><strong id="preview-business-name">' + h(businessName) + '</strong>' +
+                '<span class="preview-nav-active">Overview</span><span>Inventory</span><span>Products</span></aside>' +
+              '<div class="branding-preview-main"><div class="branding-preview-top"><span id="preview-top-name">' + h(businessName) + '</span><span>Staff</span></div>' +
+                '<div class="branding-preview-content"><small>OVERVIEW</small><strong>Welcome back</strong><p>Your business at a glance</p>' +
+                  '<button type="button" class="preview-primary-button">New sale</button><span class="preview-accent-dot"></span></div></div>' +
+            '</div>' +
+          '</div>' +
+        '</section>' +
+      '</div>' +
+      '<section class="panel pad receipt-brand-preview-panel"><div class="section-title"><h2>Receipt preview</h2><span class="muted small">Updates as you edit</span></div>' +
+        '<div class="receipt-brand-preview" id="receipt-brand-preview"><img id="receipt-logo-preview" src="' + h(logo) + '" alt="">' +
+          '<strong id="receipt-name-preview">' + h(businessName) + '</strong>' +
+          '<span id="receipt-address-preview">' + h([s.address, s.city, s.phone].filter(Boolean).join(" · ")) + '</span>' +
+          '<span class="receipt-preview-rule"></span><span>ITEMS · SUBTOTAL · TOTAL PAID</span>' +
+          '<span id="receipt-footer-preview">' + h(s.footerText || "Thank you for your purchase.") + '</span></div>' +
+      '</section>' +
+      (canEdit ? '<div class="form-actions"><button class="btn outline" id="reset-brand-colors" type="button">Restore default colours</button><button class="btn primary" type="submit">Save business settings</button></div>' :
+        '<p class="hint">Only the owner or an administrator can change business identity and appearance. You can preview the current branding here.</p>') +
+    '</form>';
+  const form = $("#settings-form");
+  if (!canEdit) {
+    form.querySelectorAll("input,textarea,select,button").forEach(control => { control.disabled = true; });
+    return;
+  }
+
+  let logoOverride;
+  const preview = $("#branding-preview");
+  const updateLogoPreview = value => {
+    const safe = safeBusinessLogo(value);
+    $("#settings-logo-preview").src = safe;
+    $("#preview-logo").src = safe;
+    $("#receipt-logo-preview").src = safe;
+  };
+  const updateReceiptPreview = () => {
+    const name = form.elements.shopName.value.trim() || DEFAULT_BRANDING.shopName;
+    const address = [form.elements.address.value.trim(), form.elements.city.value.trim(), form.elements.phone.value.trim()].filter(Boolean).join(" · ");
+    $("#receipt-name-preview").textContent = name;
+    $("#receipt-address-preview").textContent = address;
+    $("#receipt-footer-preview").textContent = form.elements.footerText.value.trim() || "Thank you for your purchase.";
+    $("#preview-business-name").textContent = name;
+    $("#preview-top-name").textContent = name;
+    $("#preview-browser-title").textContent = name + " · Inventory";
+  };
+  ["shopName", "address", "city", "phone", "footerText"].forEach(name => {
+    form.elements[name].addEventListener("input", updateReceiptPreview);
+  });
+  ["primaryColor", "secondaryColor", "accentColor"].forEach(name => {
+    const picker = form.elements[name];
+    const hex = form.querySelector('[data-color-hex="' + name + '"]');
+    picker.addEventListener("input", () => {
+      hex.value = picker.value.toUpperCase();
+      const previewName = name.replace("Color", "");
+      preview.style.setProperty("--preview-" + previewName, picker.value);
+      preview.style.setProperty("--preview-on-" + previewName, contrastText(picker.value));
+    });
+    hex.addEventListener("input", () => {
+      if (/^#[0-9a-f]{6}$/i.test(hex.value)) {
+        picker.value = hex.value;
+        const previewName = name.replace("Color", "");
+        preview.style.setProperty("--preview-" + previewName, hex.value);
+        preview.style.setProperty("--preview-on-" + previewName, contrastText(hex.value));
+      }
+    });
+  });
+  $("#logo-file").addEventListener("change", async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 500000) {
+      event.target.value = "";
+      return toast("Use a PNG, JPEG or WebP logo smaller than 500 KB.");
     }
-    const submit=form.querySelector("button[type=submit]");submit.disabled=true;
-    try{
-      state.settings=await api("/admin/settings",{method:"PATCH",body:json({
-        shopName:d.shopName?.trim(),phone:d.phone?.trim(),city:d.city?.trim(),
-        address:d.address?.trim(),footerText:d.footerText?.trim(),...(logoUrl?{logoUrl}:{})
-      })});
-      $("#brand-logo").src=state.settings.logoUrl;
-      toast("Business settings updated. Future receipts use the new details.");await renderSettings();
-    }catch(error){toast(error.message);}finally{submit.disabled=false;}
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(Error("Could not load logo"));
+        reader.readAsDataURL(file);
+      });
+      logoOverride = dataUrl;
+      updateLogoPreview(dataUrl);
+    } catch (error) { toast(error.message); }
+  });
+  $("#reset-logo").onclick = () => {
+    logoOverride = DEFAULT_BRANDING.logoUrl;
+    $("#logo-file").value = "";
+    updateLogoPreview(DEFAULT_BRANDING.logoUrl);
+  };
+  $("#reset-brand-colors").onclick = () => {
+    form.elements.primaryColor.value = DEFAULT_BRANDING.primaryColor;
+    form.elements.secondaryColor.value = DEFAULT_BRANDING.secondaryColor;
+    form.elements.accentColor.value = DEFAULT_BRANDING.accentColor;
+    form.querySelectorAll("[data-color-hex]").forEach(input => {
+      const name = input.dataset.colorHex;
+      input.value = DEFAULT_BRANDING[name];
+    });
+    preview.style.setProperty("--preview-primary", DEFAULT_BRANDING.primaryColor);
+    preview.style.setProperty("--preview-secondary", DEFAULT_BRANDING.secondaryColor);
+    preview.style.setProperty("--preview-accent", DEFAULT_BRANDING.accentColor);
+    preview.style.setProperty("--preview-on-primary", contrastText(DEFAULT_BRANDING.primaryColor));
+    preview.style.setProperty("--preview-on-secondary", contrastText(DEFAULT_BRANDING.secondaryColor));
+    preview.style.setProperty("--preview-on-accent", contrastText(DEFAULT_BRANDING.accentColor));
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const submit = form.querySelector('button[type="submit"]');
+    const body = Object.fromEntries(new FormData(form).entries());
+    for (const name of ["primaryColor", "secondaryColor", "accentColor"]) {
+      if (!/^#[0-9a-f]{6}$/i.test(body[name] || "")) {
+        return toast("Enter a valid six-digit HEX value for every brand colour.");
+      }
+    }
+    if (logoOverride !== undefined) body.logoUrl = logoOverride;
+    submit.disabled = true;
+    try {
+      state.settings = await api("/admin/settings", { method: "PATCH", body: json({
+        shopName: body.shopName.trim(),
+        phone: body.phone.trim(),
+        city: body.city.trim(),
+        address: body.address.trim(),
+        footerText: body.footerText.trim(),
+        primaryColor: body.primaryColor,
+        secondaryColor: body.secondaryColor,
+        accentColor: body.accentColor,
+        ...(body.logoUrl ? { logoUrl: body.logoUrl } : {}),
+      }) });
+      applyBranding(state.settings);
+      toast("Business branding saved. The application and future receipts now use your settings.");
+      await renderSettings();
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      submit.disabled = false;
+    }
   };
 }
 setInterval(async()=>{
@@ -968,6 +1176,21 @@ setInterval(async()=>{
   await syncAlerts();
   if(state.page==="alerts"&&before!==state.alerts.length)await renderAlerts();
 },15000);
+
+// Branding is shared across the shop LAN. Refresh it so other open cashier
+// browsers pick up an owner's saved name, logo and colours without signing out.
+setInterval(async()=>{
+  try {
+    const since = state.settings?.updatedAt;
+    const path = since ? "/public/branding?since=" + encodeURIComponent(since) : "/public/branding";
+    const latest = await api(path);
+    if (latest.unchanged) return;
+    const keys = ["shopName", "logoUrl", "primaryColor", "secondaryColor", "accentColor"];
+    const changed = keys.some(key => latest[key] !== state.settings?.[key]);
+    state.settings = { ...(state.settings || {}), ...latest };
+    if (changed) applyBranding(state.settings);
+  } catch (_) { /* Keep the last applied branding during a temporary network issue. */ }
+},30000);
 initializeApplication();
 
 
@@ -1011,9 +1234,9 @@ function branchDialog(existing) {
   const b=existing||{};
   showDialog(existing?"Edit shop location":"Create shop location",
     "Cashiers can access stock from the branch assigned to their account.",
-    field("name","Shop name","text",b.name||"House of Scent — Main Shop",'required minlength="2"') +
-    field("code","Short unique code","text",b.code||"HOS-MAIN",'required minlength="2"') +
-    field("address","Shop address","text",b.address||"12 Sample Avenue (DEMO), Lekki, Lagos, Nigeria") +
+    field("name","Shop location name","text",b.name||"Main Shop",'required minlength="2"') +
+    field("code","Short unique code","text",b.code||"MAIN",'required minlength="2"') +
+    field("address","Shop address","text",b.address||"") +
     (existing?selectField("isActive","Status",[{value:"true",label:"Active"},{value:"false",label:"Inactive"}],String(b.isActive)):""),
     async values => {
       await api(existing?"/admin/branches/"+encodeURIComponent(existing.id):"/admin/branches",{
