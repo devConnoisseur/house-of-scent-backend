@@ -118,6 +118,14 @@ try {
 
     $postgresService = Get-Service -Name $pgServiceName -ErrorAction SilentlyContinue
     if (-not $postgresService) {
+        $secureServicePassword = ConvertTo-SecureString $pgServicePassword -AsPlainText -Force
+        $serviceAccount = Get-LocalUser -Name 'HouseOfScentDb' -ErrorAction SilentlyContinue
+        if ($serviceAccount) {
+            Set-LocalUser -Name 'HouseOfScentDb' -Password $secureServicePassword
+        } else {
+            New-LocalUser -Name 'HouseOfScentDb' -Password $secureServicePassword -Description 'House of Scent PostgreSQL service account' -PasswordNeverExpires -AccountNeverExpires -UserMayNotChangePassword | Out-Null
+        }
+
         $optionFile = Join-Path $dataRoot 'postgres-install-options.ini'
         $options = @(
             "prefix=$pgRoot"
@@ -125,7 +133,7 @@ try {
             "serverport=$dbPort"
             'superaccount=postgres'
             "superpassword=$pgSuperPassword"
-            "serviceaccount=hosdb"
+            "serviceaccount=HouseOfScentDb"
             "servicepassword=$pgServicePassword"
             "servicename=$pgServiceName"
             'disable-components=pgAdmin,stackbuilder'
@@ -142,7 +150,7 @@ try {
         if (-not $postgresService) { throw "PostgreSQL installation failed (exit code $($pgProcess.ExitCode))." }
     }
 
-    $pgServiceAccount = "$env:COMPUTERNAME\hosdb"
+    $pgServiceAccount = "$env:COMPUTERNAME\HouseOfScentDb"
     if (Test-Path -LiteralPath $pgRoot) {
         & icacls.exe $pgRoot /grant ($pgServiceAccount + ':(OI)(CI)RX') /T /C | Out-Null
     }
