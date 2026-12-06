@@ -30,7 +30,7 @@ CloseApplications=yes
 RestartApplications=no
 Uninstallable=yes
 UninstallDisplayName=House of Scent
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}.0
 VersionInfoCompany=House of Scent
 VersionInfoDescription=House of Scent local inventory installer
 
