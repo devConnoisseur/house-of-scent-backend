@@ -2,12 +2,15 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateShopSettingsDto } from './dto/update-shop-settings.dto';
 export const DEFAULT_SHOP_SETTINGS = {
-  shopName: 'House of Scent',
-  address: '12 Sample Avenue (DEMO), Lekki, Lagos, Nigeria',
-  city: 'Lagos',
-  phone: '+234 000 000 0000',
-  logoUrl: '/assets/hos-placeholder.svg',
-  footerText: 'Thank you for choosing House of Scent.',
+  shopName: 'Your Business',
+  address: '',
+  city: '',
+  phone: '',
+  logoUrl: '/assets/business-placeholder.svg',
+  footerText: 'Thank you for your purchase.',
+  primaryColor: '#0B2A1E',
+  secondaryColor: '#0E3B2A',
+  accentColor: '#B8F35A',
 };
 @Injectable()
 export class SettingsService {
@@ -16,6 +19,16 @@ export class SettingsService {
     const existing = await this.prisma.shopSettings.findUnique({ where: { id: 'main' } });
     if (existing) return existing;
     return this.prisma.shopSettings.upsert({ where: { id: 'main' }, create: { id: 'main', ...DEFAULT_SHOP_SETTINGS }, update: {} });
+  }
+  async getPublicBranding() {
+    const settings = await this.get();
+    return {
+      shopName: settings.shopName,
+      logoUrl: settings.logoUrl,
+      primaryColor: settings.primaryColor,
+      secondaryColor: settings.secondaryColor,
+      accentColor: settings.accentColor,
+    };
   }
   async getReceiptBranding() {
     const settings = await this.get();
@@ -26,6 +39,9 @@ export class SettingsService {
       phone: settings.phone,
       logoUrl: settings.logoUrl,
       footerText: settings.footerText,
+      primaryColor: settings.primaryColor,
+      secondaryColor: settings.secondaryColor,
+      accentColor: settings.accentColor,
     };
   }
   async update(dto: UpdateShopSettingsDto) {
