@@ -35,7 +35,8 @@ DATA AND UPDATES
 - Normal application upgrades preserve that folder and existing shop data.
 - Uninstalling the application also preserves the database by default.
 - Never delete ProgramData\HouseOfScent unless the business has exported and verified its backups.
-- Make regular backups to a separate USB drive or another safe location.
+- The installer creates an initial backup and schedules a daily backup at 2:00 AM, keeping the latest 30 days under C:\ProgramData\HouseOfScent\backups.
+- Copy backups to a separate USB drive or another safe location. A backup on the same PC does not protect against disk failure.
 
 SUPPORT
 - Installer log: C:\ProgramData\HouseOfScent\logs\installer.log
