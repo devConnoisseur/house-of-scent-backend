@@ -2,15 +2,15 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b2a1e">
-<title>House of Scent · Shop operations</title>
-<link rel="icon" href="/assets/hos-placeholder.svg" type="image/svg+xml">
+<title>Your Business · Inventory</title>
+<link id="business-favicon" rel="icon" href="/assets/business-placeholder.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app.css">
 <script defer src="/app.js"></script></head>
 <body>
 <section id="license-screen" class="login-wrap hidden">
-  <div class="login-identity"><img src="/assets/hos-placeholder.svg" alt="House of Scent logo"><span>SOFTWARE ACTIVATION</span></div>
+  <div class="login-identity"><img data-business-logo src="/assets/business-placeholder.svg" alt="Business logo"><span>SOFTWARE ACTIVATION</span></div>
   <div class="login-card license-card">
-    <span class="eyebrow">HOUSE OF SCENT LICENSE</span>
+    <span class="eyebrow">SOFTWARE ACTIVATION</span>
     <h1>Activate this shop.</h1>
     <p id="license-message" class="muted">This installation needs a license key.</p>
     <label>Installation ID
@@ -19,20 +19,20 @@
     <button id="copy-installation-id" class="btn outline full" type="button">Copy installation ID</button>
     <form id="license-form">
       <label>License key
-        <textarea id="license-key" name="licenseKey" required rows="5" spellcheck="false" autocomplete="off" placeholder="Paste the complete House of Scent license key here"></textarea>
+        <textarea id="license-key" name="licenseKey" required rows="5" spellcheck="false" autocomplete="off" placeholder="Paste your complete license key here"></textarea>
       </label>
-      <button class="btn primary full" type="submit">Activate House of Scent</button>
+      <button class="btn primary full" type="submit">Activate installation</button>
     </form>
     <p id="license-expiry" class="muted small"></p>
     <p class="muted small">Send the installation ID to House of Scent support to receive a signed license key.</p>
   </div>
 </section>
 <section id="login-screen" class="login-wrap">
-  <div class="login-identity"><img src="/assets/hos-placeholder.svg" alt="House of Scent logo"><span>LOCAL SHOP SYSTEM</span></div>
+  <div class="login-identity"><img data-business-logo src="/assets/business-placeholder.svg" alt="Business logo"><span>BUSINESS MANAGEMENT SYSTEM</span></div>
   <form id="login-form" class="login-card">
     <span class="eyebrow">STAFF ACCESS</span>
     <h1>Welcome back.</h1><p class="muted">Sign in to manage sales, stock and receipts on the shop network.</p>
-    <label>Email<input type="email" name="email" autocomplete="username" required placeholder="you@houseofscent.com"></label>
+    <label>Email<input type="email" name="email" autocomplete="username" required placeholder="you@example.com"></label>
     <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
     <button class="btn primary full" type="submit">Sign in <span>→</span></button>
     <p class="muted small">Your account must be created by the shop owner.</p>
@@ -40,7 +40,7 @@
 </section>
 <div id="app" class="app-shell hidden">
   <aside class="sidebar">
-    <div class="sidebar-brand"><img id="brand-logo" src="/assets/hos-placeholder.svg" alt="House of Scent"><small>SHOP OPERATIONS</small></div>
+    <div class="sidebar-brand"><img id="brand-logo" data-business-logo src="/assets/business-placeholder.svg" alt="Business logo"><small id="brand-caption">BUSINESS OPERATIONS</small></div>
     <nav id="nav" aria-label="Main">
       <button type="button" class="nav-link active" data-page="overview"><span>◫</span> Overview</button>
       <button type="button" class="nav-link" data-page="checkout"><span>⊕</span> New sale</button>
@@ -61,7 +61,7 @@
   </aside>
   <div class="workspace">
     <header class="topbar">
-      <div class="crumb"><span class="muted">HOUSE OF SCENT /</span> <span id="crumb">Overview</span></div>
+      <div class="crumb"><span class="muted" id="business-crumb">YOUR BUSINESS /</span> <span id="crumb">Overview</span></div>
       <div class="top-actions">
         <button type="button" class="alert-trigger" id="alert-trigger" title="View stock alerts">♧ <span id="top-alert-count">0</span></button>
         <div class="user-block"><strong id="user-name">Staff</strong><small id="user-role">STAFF</small></div>
