@@ -1,0 +1,201 @@
+name: Windows Installer
+
+on:
+  push:
+    branches:
+      - main
+      - feat/windows-installer-20261206
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/windows-installer.yml"
+      - "installer/**"
+      - "service/**"
+      - "scripts/**"
+      - "src/**"
+      - "prisma/**"
+      - "public/**"
+      - "package.json"
+      - "tsconfig*.json"
+      - "nest-cli.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke-test:
+    runs-on: windows-latest
+    timeout-minutes: 100
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies and build Windows application
+        shell: pwsh
+        run: |
+          $env:DATABASE_URL = 'postgresql://hos:ci-password@127.0.0.1:5432/house_of_scent?schema=public'
+          $env:JWT_SECRET = 'ci-only-secret-with-more-than-32-characters'
+          npm install --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'npm install failed' }
+          npm run prisma:generate
+          if ($LASTEXITCODE -ne 0) { throw 'Prisma Client generation failed' }
+          npm run prisma:validate
+          if ($LASTEXITCODE -ne 0) { throw 'Prisma schema validation failed' }
+          node --check scripts/bootstrap-owner.js
+          if ($LASTEXITCODE -ne 0) { throw 'Owner bootstrap script syntax check failed' }
+          node --check scripts/windows-service.js
+          if ($LASTEXITCODE -ne 0) { throw 'Windows service runner syntax check failed' }
+          node --check public/app.js
+          if ($LASTEXITCODE -ne 0) { throw 'Browser application syntax check failed' }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { throw 'NestJS build failed' }
+          if (-not (Test-Path 'dist/main.js')) { throw 'dist/main.js was not produced' }
+          npm prune --omit=dev --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Production dependency pruning failed' }
+
+      - name: Download and verify PostgreSQL 16.16
+        shell: pwsh
+        run: |
+          $url = 'https://get.enterprisedb.com/postgresql/postgresql-16.16-1-windows-x64.exe'
+          $installer = Join-Path $env:RUNNER_TEMP 'postgresql-16.16-1-windows-x64.exe'
+          $checksumFile = Join-Path $env:RUNNER_TEMP 'postgresql-16.16.sha256'
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          Invoke-WebRequest -Uri ($url + '.sha256') -OutFile $checksumFile
+          $expected = ((Get-Content -LiteralPath $checksumFile -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "PostgreSQL installer checksum mismatch. Expected $expected, got $actual" }
+          $signature = Get-AuthenticodeSignature -FilePath $installer
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'EnterpriseDB') {
+            throw 'The PostgreSQL installer does not have a valid EnterpriseDB signature.'
+          }
+          Write-Output "Verified PostgreSQL installer SHA-256: $actual"
+
+      - name: Download and verify WinSW service wrapper
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/winsw/winsw/releases/download/v2.14.2/WinSW.NET462.exe'
+          $file = Join-Path $env:RUNNER_TEMP 'HouseOfScentService.exe'
+          Invoke-WebRequest -Uri $url -OutFile $file
+          $expected = '362b15af2f8914e56f79b47f464b3ed3b51e11c7aba13a3d33cb536e7e0cdb69'
+          $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "WinSW checksum mismatch. Expected $expected, got $actual" }
+          Write-Output "Verified WinSW v2.14.2 SHA-256: $actual"
+
+      - name: Prepare self-contained Windows application payload
+        shell: pwsh
+        run: |
+          $stage = Join-Path $PWD 'build\windows'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          foreach ($directory in @('dist', 'node_modules', 'prisma', 'public')) {
+            Copy-Item -LiteralPath $directory -Destination $stage -Recurse -Force
+          }
+          Copy-Item -LiteralPath 'package.json' -Destination $stage -Force
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage 'runtime'), (Join-Path $stage 'redist'), (Join-Path $stage 'service'), (Join-Path $stage 'scripts\windows') | Out-Null
+          Copy-Item -LiteralPath 'scripts\bootstrap-owner.js' -Destination (Join-Path $stage 'scripts\bootstrap-owner.js') -Force
+          Copy-Item -LiteralPath 'scripts\windows-service.js' -Destination (Join-Path $stage 'scripts\windows-service.js') -Force
+          Copy-Item -LiteralPath 'scripts\windows\*' -Destination (Join-Path $stage 'scripts\windows') -Recurse -Force
+          Copy-Item -LiteralPath (Get-Command node.exe).Source -Destination (Join-Path $stage 'runtime\node.exe') -Force
+          Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'postgresql-16.16-1-windows-x64.exe') -Destination (Join-Path $stage 'redist\postgresql-16.16-1-windows-x64.exe') -Force
+          Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'HouseOfScentService.exe') -Destination (Join-Path $stage 'service\HouseOfScentService.exe') -Force
+          Copy-Item -LiteralPath 'service\HouseOfScentService.xml' -Destination (Join-Path $stage 'service\HouseOfScentService.xml') -Force
+          if (Test-Path '.secrets') { throw 'Vendor signing secrets must never be included in a customer installer.' }
+          if (Get-ChildItem -LiteralPath $stage -Recurse -File -Filter '*private*.pem') { throw 'A private signing key was found in the installer payload.' }
+          if (-not (Select-String -Path 'src\licensing\license-public-key.ts' -Pattern 'BEGIN PUBLIC KEY')) {
+            throw 'The vendor public license verification key is missing.'
+          }
+          $version = node -p "require('./package.json').version"
+          Set-Content -LiteralPath (Join-Path $stage 'BUILD-VERSION.txt') -Value $version -Encoding utf8
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+          $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+          $iscc = Join-Path $programFilesX86 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $iscc)) { throw 'Inno Setup compiler was not found' }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Compile the single-file installer
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          New-Item -ItemType Directory -Force -Path 'artifacts' | Out-Null
+          & $env:ISCC "/DAppVersion=$version" "/DBuildDir=$PWD\build\windows" "/DOutputDir=$PWD\artifacts" 'installer\HouseOfScent.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup could not compile the Windows installer' }
+          $setup = Get-ChildItem -LiteralPath 'artifacts' -Filter '*.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'The Windows Setup.exe was not produced' }
+          Write-Output "Installer created: $($setup.FullName)"
+          Write-Output "Installer size: $([math]::Round($setup.Length / 1MB, 1)) MB"
+
+      - name: Install and smoke-test the actual Windows installer
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem -LiteralPath 'artifacts' -Filter '*.exe' | Select-Object -First 1
+          $arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /BusinessName="CI Demo Shop" /OwnerName="CI Owner" /OwnerEmail=ci-owner@example.test /OwnerPassword=CiStrongPassw0rd2026! /DIR="C:\Program Files\House of Scent"'
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList $arguments -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "The installer exited with code $($process.ExitCode)" }
+
+          $configPath = Join-Path $env:ProgramData 'HouseOfScent\app.env'
+          if (-not (Test-Path -LiteralPath $configPath)) { throw 'The installer did not create the local configuration file' }
+          $appPort = 3000
+          $dbPort = 54329
+          $dbPassword = ''
+          foreach ($line in [System.IO.File]::ReadAllLines($configPath)) {
+            if ($line -match '^PORT=(\d+)$') { $appPort = [int]$Matches[1] }
+            if ($line -match '^DATABASE_URL=postgresql://hos:([^@]+)@127\.0\.0\.1:(\d+)/') {
+              $dbPassword = $Matches[1]
+              $dbPort = [int]$Matches[2]
+            }
+          }
+          if (-not (Get-Service -Name 'HouseOfScentPostgres' -ErrorAction SilentlyContinue)) { throw 'PostgreSQL Windows service was not installed' }
+          if (-not (Get-Service -Name 'HouseOfScentApp' -ErrorAction SilentlyContinue)) { throw 'Application Windows service was not installed' }
+
+          $ready = $false
+          for ($attempt = 0; $attempt -lt 90; $attempt++) {
+            try {
+              Invoke-RestMethod -Uri "http://127.0.0.1:$appPort/api/v1/health/ready" -TimeoutSec 2 | Out-Null
+              $ready = $true
+              break
+            } catch { Start-Sleep -Seconds 1 }
+          }
+          if (-not $ready) { throw 'The installed application did not pass its readiness check' }
+
+          $license = Invoke-RestMethod -Uri "http://127.0.0.1:$appPort/api/v1/admin/licensing/status"
+          if (-not $license.enforcementEnabled -or $license.status -ne 'UNACTIVATED') {
+            throw "Offline license gate was not enabled as expected: $($license.status)"
+          }
+          $branding = Invoke-RestMethod -Uri "http://127.0.0.1:$appPort/api/v1/public/branding"
+          if ($branding.shopName -ne 'CI Demo Shop') { throw "Business branding was not initialized: $($branding.shopName)" }
+
+          $pgBin = Join-Path $env:ProgramData 'HouseOfScent\PostgreSQL\server\bin'
+          $env:PGPASSWORD = $dbPassword
+          $ownerCount = (& (Join-Path $pgBin 'psql.exe') -X -h 127.0.0.1 -p $dbPort -U hos -d house_of_scent -tAc "SELECT COUNT(*) FROM users WHERE role='OWNER'") -join ''
+          if ($LASTEXITCODE -ne 0 -or $ownerCount.Trim() -ne '1') { throw 'The first owner account was not created' }
+          Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+
+          Write-Output "Installer smoke test passed. Local app: http://localhost:$appPort"
+          Write-Output "License gate: $($license.status); business name: $($branding.shopName)"
+
+          $serviceExe = 'C:\Program Files\House of Scent\service\HouseOfScentService.exe'
+          if (Test-Path -LiteralPath $serviceExe) {
+            & $serviceExe stop | Out-Null
+            & $serviceExe uninstall | Out-Null
+          }
+          Stop-Service -Name 'HouseOfScentPostgres' -Force -ErrorAction SilentlyContinue
+          Set-Service -Name 'HouseOfScentPostgres' -StartupType Manual -ErrorAction SilentlyContinue
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: HouseOfScent-Windows-Installer
+          path: artifacts/*.exe
+          if-no-files-found: error
+          retention-days: 30
