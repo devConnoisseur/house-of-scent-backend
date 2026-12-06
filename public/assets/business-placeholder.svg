@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 100" role="img" aria-label="Business logo placeholder">
+  <rect x="1" y="1" width="238" height="98" rx="12" fill="#F5F6F1" stroke="#DCE5DC" stroke-width="2"/>
+  <path d="M82 40h76l-7-15H89l-7 15Z" fill="#0E3B2A"/>
+  <path d="M86 41v34h68V41" fill="none" stroke="#0B2A1E" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M102 75V55h36v20" fill="none" stroke="#0B2A1E" stroke-width="4"/>
+  <path d="M80 41c0 7 11 7 11 0 0 7 11 7 11 0 0 7 11 7 11 0 0 7 11 7 11 0 0 7 11 7 11 0 0 7 11 7 11 0" fill="none" stroke="#B8F35A" stroke-width="4" stroke-linecap="round"/>
+</svg>
