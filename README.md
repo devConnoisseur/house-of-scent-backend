@@ -24,7 +24,7 @@ Bank transfers are marked paid only after a staff member has manually verified r
 
 ## Windows installer (recommended for shop clients)
 
-A native Windows x64 installer is built by the **Windows Installer** GitHub Actions workflow. The resulting `HouseOfScent-Setup-<version>-x64.exe` bundles the compiled NestJS application, production Node.js runtime, PostgreSQL 16 server installer and Windows service wrapper. Clients do not need Docker, Node.js, Git or PostgreSQL installed beforehand.
+A native Windows x64 single-file installer is distributed separately as `HouseOfScent-Setup-<version>-x64.exe`. It bundles the compiled NestJS application, production Node.js runtime, PostgreSQL 16 server installer, Microsoft Visual C++ runtime and Windows service wrapper. Clients do not need Docker, Node.js, Git or PostgreSQL installed beforehand. New installer builds are handled manually; this repository intentionally has no GitHub Actions or other CI/CD workflows.
 
 1. Run the installer as a Windows administrator on the dedicated shop server PC.
 2. Enter the business name and create the first OWNER account in the installer.
@@ -87,7 +87,7 @@ On-demand backup to a local folder: `bash scripts/backup-shop.sh` (macOS/Linux).
 
 Node.js 22+, PostgreSQL 16. `npm install`, `npm run prisma:generate`, `npm run prisma:deploy`, `npm run start:dev`. Or use Docker Compose as above.
 
-`npm run check` validates Prisma, runs tests and builds. CI additionally runs both Prisma migrations and a PostgreSQL integration test covering cashier discounts, order reservation, payment idempotence, receipt snapshots, low stock alerts, cancellation and reports.
+`npm run check` validates Prisma, runs tests and builds. These checks and Windows installer builds are run manually. No automated CI/CD workflows are configured. Before distributing a new installer, manually verify database migrations, the Windows service startup, offline license gating, owner bootstrap and backup creation.
 
 ## Key private endpoints
 
