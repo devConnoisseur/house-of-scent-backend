@@ -47,10 +47,9 @@ A native Windows x64 installer is built by the **Windows Installer** GitHub Acti
 
 
 1. Install Docker Desktop and Git on the **server computer** (or Docker Engine + Compose on Linux).
-2. Clone the inventory branch, or use it after merging:
+2. Clone the repository's `main` branch:
    `git clone https://github.com/devConnoisseur/house-of-scent-backend.git`
    `cd house-of-scent-backend`
-   `git switch feat/inventory-mvp-20261205`
 3. Copy `.env.example` to `.env`. Set different, strong values for `POSTGRES_PASSWORD` and `JWT_SECRET` (at least 32 random characters). Configure `BOOTSTRAP_OWNER_NAME`, `BOOTSTRAP_OWNER_EMAIL`, `BOOTSTRAP_OWNER_PASSWORD` for the first owner.
 4. Start with `docker compose up -d --build`. The application runs migrations on startup.
 5. Create the one-time owner: `docker compose exec app npm run admin:bootstrap-owner`.
