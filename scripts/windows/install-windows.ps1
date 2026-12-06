@@ -56,12 +56,19 @@ function Import-AppEnvironment {
 try {
     $node = Join-Path $installRoot 'runtime\node.exe'
     $pgInstaller = Join-Path $installRoot 'redist\postgresql-16.16-1-windows-x64.exe'
+    $vcRedist = Join-Path $installRoot 'redist\vc_redist.x64.exe'
     $pgBin = Join-Path $pgRoot 'bin'
     $psql = Join-Path $pgBin 'psql.exe'
     $pgIsReady = Join-Path $pgBin 'pg_isready.exe'
     $serviceExe = Join-Path $installRoot 'service\HouseOfScentService.exe'
-    foreach ($required in @($node, $pgInstaller, $serviceExe)) {
+    foreach ($required in @($node, $pgInstaller, $vcRedist, $serviceExe)) {
         if (-not (Test-Path -LiteralPath $required)) { throw "Installer file is missing: $required" }
+    }
+
+    Write-Output 'Checking the bundled Microsoft Visual C++ runtime...'
+    $vcProcess = Start-Process -FilePath $vcRedist -ArgumentList @('/install', '/quiet', '/norestart') -Wait -PassThru -WindowStyle Hidden
+    if ($vcProcess.ExitCode -notin @(0, 1638, 3010)) {
+        throw "Microsoft Visual C++ runtime installation failed (exit code $($vcProcess.ExitCode))."
     }
 
     if (-not (Test-Path -LiteralPath $configPath)) {
@@ -112,7 +119,7 @@ try {
             "servicename=$pgServiceName"
             'enable-components=server,commandlinetools'
             'enable_acledit=1'
-            'install_runtimes=1'
+            'install_runtimes=0'
             'create_shortcuts=0'
         ) -join [Environment]::NewLine
         [System.IO.File]::WriteAllText($optionFile, $options + [Environment]::NewLine, ([System.Text.UTF8Encoding]::new($false)))
