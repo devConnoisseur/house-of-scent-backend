@@ -68,7 +68,7 @@ databaseSuite('House of Scent local shop sales flow (PostgreSQL)', () => {
 
     const paid = await orders.confirmPayment(created.id, { method: PaymentMethod.CASH }, staff());
     expect(paid.status).toBe(OrderStatus.PAID);
-    expect(paid.receiptNumber).toMatch(/^HOS-/);
+    expect(paid.receiptNumber).toMatch(/^RCP-/);
     expect(paid.receiptBrand).toBeTruthy();
     const afterPayment = await prisma.inventory.findUniqueOrThrow({ where: { productId_branchId: { productId, branchId } } });
     expect(afterPayment.quantityOnHand).toBe(38);
