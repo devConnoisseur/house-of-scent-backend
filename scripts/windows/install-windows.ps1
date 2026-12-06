@@ -144,7 +144,13 @@ try {
         [System.IO.File]::WriteAllText($optionFile, $options + [Environment]::NewLine, ([System.Text.UTF8Encoding]::new($false)))
         Set-PrivateFileAcl -Path $optionFile
         Write-Output 'Installing the local PostgreSQL database engine...'
-        $pgProcess = Start-Process -FilePath $pgInstaller -ArgumentList @('--mode', 'unattended', '--unattendedmodeui', 'none', '--optionfile', $optionFile) -Wait -PassThru -WindowStyle Hidden
+        $pgProcess = Start-Process -FilePath $pgInstaller -ArgumentList @('--mode', 'unattended', '--unattendedmodeui', 'none', '--optionfile', $optionFile) -PassThru -WindowStyle Hidden
+        if (-not $pgProcess.WaitForExit(1200000)) {
+            $pgProcess.Kill()
+            $pgProcess.WaitForExit()
+            Remove-Item -LiteralPath $optionFile -Force -ErrorAction SilentlyContinue
+            throw 'PostgreSQL installation timed out after 20 minutes. Existing shop data has been preserved.'
+        }
         Remove-Item -LiteralPath $optionFile -Force -ErrorAction SilentlyContinue
         $postgresService = Get-Service -Name $pgServiceName -ErrorAction SilentlyContinue
         if (-not $postgresService) { throw "PostgreSQL installation failed (exit code $($pgProcess.ExitCode))." }
