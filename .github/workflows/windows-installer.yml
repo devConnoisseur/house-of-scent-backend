@@ -190,6 +190,12 @@ jobs:
           Write-Output "Installer smoke test passed. Local app: http://localhost:$appPort"
           Write-Output "License gate: $($license.status); business name: $($branding.shopName)"
 
+          $backupFiles = Get-ChildItem -LiteralPath (Join-Path $env:ProgramData 'HouseOfScent\backups') -Filter 'house_of_scent_*.dump'
+          if (-not $backupFiles) { throw 'The installer did not create its initial local database backup' }
+          if (-not (Get-ScheduledTask -TaskName 'HouseOfScentDailyBackup' -ErrorAction SilentlyContinue)) {
+            throw 'The daily local database backup task was not registered'
+          }
+
           $serviceExe = 'C:\Program Files\House of Scent\service\HouseOfScentService.exe'
           if (Test-Path -LiteralPath $serviceExe) {
             & $serviceExe stop | Out-Null
