@@ -24,7 +24,7 @@ function New-RandomSecret {
 function Get-FreeTcpPort {
     param([int[]]$Candidates)
     foreach ($candidate in $Candidates) {
-        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $candidate)
+        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, $candidate)
         try { $listener.Start(); $listener.Stop(); return $candidate }
         catch { try { $listener.Stop() } catch {} }
     }
