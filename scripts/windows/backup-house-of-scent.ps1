@@ -27,6 +27,8 @@ try {
     if (-not (Test-Path -LiteralPath $pgDump)) { throw 'PostgreSQL backup utility was not found.' }
 
     New-Item -ItemType Directory -Force -Path $backupRoot | Out-Null
+    & icacls.exe $backupRoot /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /C | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Could not secure the local backup directory permissions.' }
     $backupFile = Join-Path $backupRoot ('house_of_scent_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.dump')
     $env:PGPASSWORD = $dbPassword
     & $pgDump --no-owner --no-privileges --format=custom --host=127.0.0.1 --port=$dbPort --username=hos --dbname=house_of_scent --file=$backupFile
