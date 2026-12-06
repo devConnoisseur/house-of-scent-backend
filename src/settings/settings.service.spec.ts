@@ -31,6 +31,7 @@ describe('SettingsService', () => {
       primaryColor: '#123456',
       secondaryColor: '#234567',
       accentColor: '#ABCDEF',
+      updatedAt: new Date('2026-12-05T10:00:00.000Z'),
     });
     expect(prisma.shopSettings.findUnique).toHaveBeenCalledWith({ where: { id: 'main' } });
   });
@@ -47,7 +48,7 @@ describe('SettingsService', () => {
       primaryColor: '#112233',
       secondaryColor: '#223344',
       accentColor: '#AABBCC',
-      updatedAt: new Date(),
+      updatedAt: new Date('2026-12-06T08:00:00.000Z'),
     });
 
     await expect(service.getPublicBranding()).resolves.toEqual({
@@ -56,6 +57,7 @@ describe('SettingsService', () => {
       primaryColor: '#112233',
       secondaryColor: '#223344',
       accentColor: '#AABBCC',
+      updatedAt: '2026-12-06T08:00:00.000Z',
     });
   });
 
