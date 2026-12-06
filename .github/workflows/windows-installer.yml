@@ -82,6 +82,18 @@ jobs:
           }
           Write-Output "Verified PostgreSQL installer SHA-256: $actual"
 
+      - name: Download and verify Microsoft Visual C++ runtime
+        shell: pwsh
+        run: |
+          $url = 'https://aka.ms/vs/17/release/vc_redist.x64.exe'
+          $file = Join-Path $env:RUNNER_TEMP 'vc_redist.x64.exe'
+          Invoke-WebRequest -Uri $url -OutFile $file
+          $signature = Get-AuthenticodeSignature -FilePath $file
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft Corporation') {
+            throw 'The Visual C++ redistributable does not have a valid Microsoft signature.'
+          }
+          Write-Output 'Verified Microsoft Visual C++ redistributable signature.'
+
       - name: Download and verify WinSW service wrapper
         shell: pwsh
         run: |
@@ -108,6 +120,7 @@ jobs:
           Copy-Item -Path 'scripts\windows\*' -Destination (Join-Path $stage 'scripts\windows') -Recurse -Force
           Copy-Item -LiteralPath (Get-Command node.exe).Source -Destination (Join-Path $stage 'runtime\node.exe') -Force
           Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'postgresql-16.16-1-windows-x64.exe') -Destination (Join-Path $stage 'redist\postgresql-16.16-1-windows-x64.exe') -Force
+          Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'vc_redist.x64.exe') -Destination (Join-Path $stage 'redist\vc_redist.x64.exe') -Force
           Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'HouseOfScentService.exe') -Destination (Join-Path $stage 'service\HouseOfScentService.exe') -Force
           Copy-Item -LiteralPath 'service\HouseOfScentService.xml' -Destination (Join-Path $stage 'service\HouseOfScentService.xml') -Force
           if (Test-Path '.secrets') { throw 'Vendor signing secrets must never be included in a customer installer.' }
