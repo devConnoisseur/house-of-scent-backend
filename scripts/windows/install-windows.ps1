@@ -175,6 +175,10 @@ try {
     Import-AppEnvironment
     $env:PGPASSWORD = $dbPassword
     $prismaCli = Join-Path $installRoot 'node_modules\prisma\build\index.js'
+    $backupScript = Join-Path $installRoot 'scripts\windows\backup-house-of-scent.ps1'
+    $powerShellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    & $powerShellExe -NoProfile -ExecutionPolicy Bypass -File $backupScript
+    if ($LASTEXITCODE -ne 0) { throw 'The pre-upgrade database backup failed. Check ProgramData\HouseOfScent\logs\backup.log.' }
     Write-Output 'Applying application database migrations...'
     & $node $prismaCli migrate deploy
     if ($LASTEXITCODE -ne 0) { throw 'Database migrations failed. Existing shop data has been preserved.' }
