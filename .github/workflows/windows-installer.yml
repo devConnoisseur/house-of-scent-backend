@@ -20,6 +20,10 @@ on:
       - "nest-cli.json"
   workflow_dispatch:
 
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
