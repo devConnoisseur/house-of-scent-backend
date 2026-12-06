@@ -34,8 +34,8 @@ async function bootstrap(): Promise<void> {
   );
 
   const swaggerConfig = new DocumentBuilder()
-    .setTitle('House of Scent Admin API')
-    .setDescription('Staff authentication, product catalog, branch inventory and stock audit trail')
+    .setTitle('Inventory Management API')
+    .setDescription('Business operations, staff authentication, product catalogue, branch inventory and stock audit trail')
     .setVersion('1.0.0')
     .addBearerAuth()
     .build();
