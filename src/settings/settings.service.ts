@@ -20,14 +20,19 @@ export class SettingsService {
     if (existing) return existing;
     return this.prisma.shopSettings.upsert({ where: { id: 'main' }, create: { id: 'main', ...DEFAULT_SHOP_SETTINGS }, update: {} });
   }
-  async getPublicBranding() {
+  async getPublicBranding(since?: string) {
     const settings = await this.get();
+    const updatedAt = settings.updatedAt.toISOString();
+    if (since && Number.isFinite(Date.parse(since)) && Date.parse(since) === settings.updatedAt.getTime()) {
+      return { unchanged: true, updatedAt };
+    }
     return {
       shopName: settings.shopName,
       logoUrl: settings.logoUrl,
       primaryColor: settings.primaryColor,
       secondaryColor: settings.secondaryColor,
       accentColor: settings.accentColor,
+      updatedAt,
     };
   }
   async getReceiptBranding() {
@@ -42,6 +47,7 @@ export class SettingsService {
       primaryColor: settings.primaryColor,
       secondaryColor: settings.secondaryColor,
       accentColor: settings.accentColor,
+      updatedAt: settings.updatedAt,
     };
   }
   async update(dto: UpdateShopSettingsDto) {
