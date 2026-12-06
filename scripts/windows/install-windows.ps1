@@ -187,10 +187,12 @@ try {
     $env:PGPASSWORD = $pgSuperPassword
     $roleExists = (& $psql -X -h 127.0.0.1 -p $dbPort -U postgres -d postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname='hos'") -join ''
     if ($LASTEXITCODE -ne 0) { throw 'Could not inspect local PostgreSQL roles.' }
-    if ($roleExists.Trim() -ne '1') {
+    if ($roleExists.Trim() -eq '1') {
+        & $psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p $dbPort -U postgres -d postgres -c "ALTER ROLE hos WITH LOGIN PASSWORD '$dbPassword';"
+    } else {
         & $psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p $dbPort -U postgres -d postgres -c "CREATE ROLE hos LOGIN PASSWORD '$dbPassword';"
-        if ($LASTEXITCODE -ne 0) { throw 'Could not create the local application database account.' }
     }
+    if ($LASTEXITCODE -ne 0) { throw 'Could not configure the local application database account.' }
 
     $databaseExists = (& $psql -X -h 127.0.0.1 -p $dbPort -U postgres -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='house_of_scent'") -join ''
     if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the local application database.' }
