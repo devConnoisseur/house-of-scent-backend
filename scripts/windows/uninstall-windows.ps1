@@ -17,6 +17,8 @@ if ($postgresService) {
     Set-Service -Name 'HouseOfScentPostgres' -StartupType Manual -ErrorAction SilentlyContinue
 }
 
+Unregister-ScheduledTask -TaskName 'HouseOfScentDailyBackup' -Confirm:$false -ErrorAction SilentlyContinue
+
 Get-NetFirewallRule -DisplayName 'House of Scent Local Network' -ErrorAction SilentlyContinue |
     Remove-NetFirewallRule -ErrorAction SilentlyContinue
 
