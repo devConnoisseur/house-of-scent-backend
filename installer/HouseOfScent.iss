@@ -165,7 +165,7 @@ begin
         OwnerPage.Values[2] + #13#10 +
         OwnerPage.Values[3];
     end;
-    SaveStringToFile(OwnerFile, OwnerValues, False);
+    SaveStringToFile(OwnerFile, UTF8Encode(OwnerValues), False);
     OwnerArgs := ' -OwnerFile "' + OwnerFile + '"';
   end;
 
