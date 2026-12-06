@@ -118,7 +118,7 @@ try {
         [System.IO.File]::WriteAllText($optionFile, $options + [Environment]::NewLine, ([System.Text.UTF8Encoding]::new($false)))
         Set-PrivateFileAcl -Path $optionFile
         Write-Output 'Installing the local PostgreSQL database engine...'
-        $pgProcess = Start-Process -FilePath $pgInstaller -ArgumentList @('--mode', 'unattended', '--unattendedmodeui', 'minimal', '--optionfile', $optionFile) -Wait -PassThru
+        $pgProcess = Start-Process -FilePath $pgInstaller -ArgumentList @('--mode', 'unattended', '--unattendedmodeui', 'none', '--optionfile', $optionFile) -Wait -PassThru -WindowStyle Hidden
         Remove-Item -LiteralPath $optionFile -Force -ErrorAction SilentlyContinue
         $postgresService = Get-Service -Name $pgServiceName -ErrorAction SilentlyContinue
         if (-not $postgresService) { throw "PostgreSQL installation failed (exit code $($pgProcess.ExitCode))." }
