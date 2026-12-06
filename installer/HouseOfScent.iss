@@ -153,7 +153,7 @@ begin
         ExpandConstant('{param:OwnerName|}') + #13#10 +
         ExpandConstant('{param:OwnerEmail|}') + #13#10 +
         ExpandConstant('{param:OwnerPassword|}');
-      if (Pos(#13#10#13#10, OwnerValues) > 0) or
+      if (ExpandConstant('{param:BusinessName|}') = '') or
          (ExpandConstant('{param:OwnerName|}') = '') or
          (ExpandConstant('{param:OwnerEmail|}') = '') or
          (ExpandConstant('{param:OwnerPassword|}') = '') then
