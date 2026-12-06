@@ -201,6 +201,18 @@ try {
     New-Item -Path 'HKLM:\Software\HouseOfScent' -Force | Out-Null
     New-ItemProperty -Path 'HKLM:\Software\HouseOfScent' -Name 'OwnerInitialized' -PropertyType DWord -Value 1 -Force | Out-Null
 
+    $backupScript = Join-Path $installRoot 'scripts\windows\backup-house-of-scent.ps1'
+    $powerShellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    & $powerShellExe -NoProfile -ExecutionPolicy Bypass -File $backupScript
+    if ($LASTEXITCODE -ne 0) { throw 'The initial local database backup failed. Check ProgramData\HouseOfScent\logs\backup.log.' }
+
+    $taskArguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $backupScript + '"'
+    $backupAction = New-ScheduledTaskAction -Execute $powerShellExe -Argument $taskArguments
+    $backupTrigger = New-ScheduledTaskTrigger -Daily -At (Get-Date -Hour 2 -Minute 0 -Second 0)
+    $backupPrincipal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    $backupSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+    Register-ScheduledTask -TaskName 'HouseOfScentDailyBackup' -Action $backupAction -Trigger $backupTrigger -Principal $backupPrincipal -Settings $backupSettings -Force | Out-Null
+
     $existingAppService = Get-Service -Name $appServiceName -ErrorAction SilentlyContinue
     if ($existingAppService) {
         & $serviceExe stop | Out-Null
