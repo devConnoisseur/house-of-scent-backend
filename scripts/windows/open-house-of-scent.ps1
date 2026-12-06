@@ -1,4 +1,5 @@
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
 
 $configPath = Join-Path $env:ProgramData 'HouseOfScent\app.env'
 if (-not (Test-Path -LiteralPath $configPath)) {
