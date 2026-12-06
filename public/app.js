@@ -1027,7 +1027,9 @@ async function renderSettings() {
             colorSettingField("accentColor", "Accent colour", accent, "Active navigation and important highlights.") +
           '</div>' +
           '<div class="branding-preview-wrap"><div class="section-title"><h3>Application preview</h3><span class="muted small" id="preview-browser-title">' + h(businessName) + ' · Inventory</span></div>' +
-            '<div class="branding-preview" id="branding-preview" style="--preview-primary:' + h(primary) + ';--preview-secondary:' + h(secondary) + ';--preview-accent:' + h(accent) + '">' +
+            '<div class="branding-preview" id="branding-preview" style="--preview-primary:' + h(primary) + ';--preview-secondary:' + h(secondary) + ';--preview-accent:' + h(accent) +
+              ';--preview-on-primary:' + contrastText(primary) + ';--preview-on-secondary:' + contrastText(secondary) +
+              ';--preview-on-accent:' + contrastText(accent) + '">' +
               '<aside class="branding-preview-sidebar"><img id="preview-logo" src="' + h(logo) + '" alt=""><strong id="preview-business-name">' + h(businessName) + '</strong>' +
                 '<span class="preview-nav-active">Overview</span><span>Inventory</span><span>Products</span></aside>' +
               '<div class="branding-preview-main"><div class="branding-preview-top"><span id="preview-top-name">' + h(businessName) + '</span><span>Staff</span></div>' +
@@ -1079,7 +1081,9 @@ async function renderSettings() {
     const hex = form.querySelector('[data-color-hex="' + name + '"]');
     picker.addEventListener("input", () => {
       hex.value = picker.value.toUpperCase();
-      preview.style.setProperty("--preview-" + name.replace("Color", ""), picker.value);
+      const previewName = name.replace("Color", "");
+      preview.style.setProperty("--preview-" + previewName, picker.value);
+      preview.style.setProperty("--preview-on-" + previewName, contrastText(picker.value));
     });
     hex.addEventListener("input", () => {
       if (/^#[0-9a-f]{6}$/i.test(hex.value)) {
@@ -1122,6 +1126,9 @@ async function renderSettings() {
     preview.style.setProperty("--preview-primary", DEFAULT_BRANDING.primaryColor);
     preview.style.setProperty("--preview-secondary", DEFAULT_BRANDING.secondaryColor);
     preview.style.setProperty("--preview-accent", DEFAULT_BRANDING.accentColor);
+    preview.style.setProperty("--preview-on-primary", contrastText(DEFAULT_BRANDING.primaryColor));
+    preview.style.setProperty("--preview-on-secondary", contrastText(DEFAULT_BRANDING.secondaryColor));
+    preview.style.setProperty("--preview-on-accent", contrastText(DEFAULT_BRANDING.accentColor));
   };
   form.onsubmit = async event => {
     event.preventDefault();
