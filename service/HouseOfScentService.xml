@@ -6,6 +6,7 @@
   <arguments>"%BASE%\..\scripts\windows-service.js"</arguments>
   <workingdirectory>%BASE%\..</workingdirectory>
   <startmode>Automatic</startmode>
+  <depend>HouseOfScentPostgres</depend>
   <delayedAutoStart>true</delayedAutoStart>
   <hidewindow>true</hidewindow>
   <onfailure action="restart" delay="10 sec"/>
