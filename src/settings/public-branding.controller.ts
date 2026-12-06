@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SettingsService } from './settings.service';
 
@@ -13,7 +13,7 @@ export class PublicBrandingController {
 
   @Get('branding')
   @ApiOperation({ summary: 'Get public business name, logo and theme colours' })
-  getBranding() {
-    return this.settings.getPublicBranding();
+  getBranding(@Query('since') since?: string) {
+    return this.settings.getPublicBranding(since);
   }
 }
