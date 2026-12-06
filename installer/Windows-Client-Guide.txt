@@ -1,0 +1,44 @@
+HOUSE OF SCENT — WINDOWS INSTALLATION
+
+REQUIREMENTS
+- Windows 10 or Windows 11, 64-bit
+- Administrator access for installation
+- At least 2 GB free disk space for the application and local database
+- A private shop Wi-Fi or wired LAN if other cashier computers will connect
+
+INSTALL
+1. Double-click HouseOfScent-Setup-<version>-x64.exe.
+2. Approve the Windows administrator prompt.
+3. Enter the business name and the first owner name, email and password.
+4. Wait while the installer configures PostgreSQL and starts the local application.
+5. Choose "Open House of Scent" at the end of setup.
+
+FIRST ACTIVATION
+- The first screen displays the installation ID.
+- Send that ID to your software provider.
+- Paste the signed offline license key you receive.
+- No cloud account or online activation server is required.
+- The three-day expiry grace period is enforced locally.
+
+OTHER SHOP COMPUTERS
+- Install the application only on the dedicated shop server PC.
+- On each cashier laptop, open a browser and visit http://SERVER-LAN-IP:PORT.
+- The installer displays the server LAN address and selected port when setup completes.
+- Cashier laptops do not need Docker, Node.js, PostgreSQL or the source code.
+- Keep the server PC powered on and prevent it from sleeping during business hours.
+- Allow the Windows network profile to be Private. The installer opens the app port only on the Private profile and Local Subnet.
+- PostgreSQL listens on loopback only; it is not exposed to the shop LAN.
+
+DATA AND UPDATES
+- Business data, the local PostgreSQL database and local configuration are stored under:
+  C:\ProgramData\HouseOfScent
+- Normal application upgrades preserve that folder and existing shop data.
+- Uninstalling the application also preserves the database by default.
+- Never delete ProgramData\HouseOfScent unless the business has exported and verified its backups.
+- Make regular backups to a separate USB drive or another safe location.
+
+SUPPORT
+- Installer log: C:\ProgramData\HouseOfScent\logs\installer.log
+- Application service: HouseOfScentApp
+- Database service: HouseOfScentPostgres
+- The owner can change the business name, logo and colours under Business Settings after signing in.
