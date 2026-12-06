@@ -101,7 +101,6 @@ jobs:
           foreach ($directory in @('dist', 'node_modules', 'prisma', 'public')) {
             Copy-Item -LiteralPath $directory -Destination $stage -Recurse -Force
           }
-          Copy-Item -LiteralPath 'package.json' -Destination $stage -Force
           Copy-Item -LiteralPath 'installer\Windows-Client-Guide.txt' -Destination (Join-Path $stage 'INSTALLATION-GUIDE.txt') -Force
           New-Item -ItemType Directory -Force -Path (Join-Path $stage 'runtime'), (Join-Path $stage 'redist'), (Join-Path $stage 'service'), (Join-Path $stage 'scripts\windows') | Out-Null
           Copy-Item -LiteralPath 'scripts\bootstrap-owner.js' -Destination (Join-Path $stage 'scripts\bootstrap-owner.js') -Force
