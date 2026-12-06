@@ -1093,7 +1093,9 @@ async function renderSettings() {
     hex.addEventListener("input", () => {
       if (/^#[0-9a-f]{6}$/i.test(hex.value)) {
         picker.value = hex.value;
-        preview.style.setProperty("--preview-" + name.replace("Color", ""), hex.value);
+        const previewName = name.replace("Color", "");
+        preview.style.setProperty("--preview-" + previewName, hex.value);
+        preview.style.setProperty("--preview-on-" + previewName, contrastText(hex.value));
       }
     });
   });
