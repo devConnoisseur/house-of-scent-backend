@@ -80,7 +80,11 @@ function applyBranding(branding) {
   const theme = document.querySelector('meta[name="theme-color"]');
   if (theme) theme.content = primary;
   const favicon = $("#business-favicon");
-  if (favicon) favicon.href = logoUrl;
+  if (favicon) {
+    favicon.href = logoUrl;
+    const imageType = /^data:image\/(png|jpeg|webp);/.exec(logoUrl);
+    favicon.type = imageType ? "image/" + imageType[1] : "image/svg+xml";
+  }
   $("[data-business-logo]").forEach(image => {
     image.src = logoUrl;
     image.alt = shopName + " logo";
@@ -717,7 +721,7 @@ function writeReceiptWindow(popup, receipt) {
   const businessName = s.shopName || DEFAULT_BRANDING.shopName;
   let logo = safeBusinessLogo(s.logoUrl);
   if (logo.startsWith("/assets/")) logo = location.origin + logo;
-  if (!logo.startsWith("data:image/") && !logo.startsWith(location.origin + "/assets/")) logo = location.origin + "/assets/hos-placeholder.svg";
+  if (!logo.startsWith("data:image/") && !logo.startsWith(location.origin + "/assets/")) logo = location.origin + "/assets/business-placeholder.svg";
   const products = receipt.items.map(i => '<tr><td>' + h(i.productName) + '<small>' + h(i.sku) + '</small><small>' +
     h(i.quantity) + ' × ' + money(i.unitPrice) + '</small></td><td>' + money(i.lineTotal) + '</td></tr>').join("");
   const method = receipt.payments?.find(p => p.status === "CONFIRMED")?.method || "—";
