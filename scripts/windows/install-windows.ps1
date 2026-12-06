@@ -24,7 +24,7 @@ function New-RandomSecret {
 function Get-FreeTcpPort {
     param([int[]]$Candidates)
     foreach ($candidate in $Candidates) {
-        $listener = New-Object System.Net.Sockets.TcpListener -ArgumentList ([System.Net.IPAddress]::Loopback, $candidate)
+        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $candidate)
         try { $listener.Start(); $listener.Stop(); return $candidate }
         catch { try { $listener.Stop() } catch {} }
     }
@@ -116,6 +116,7 @@ try {
             'create_shortcuts=0'
         ) -join [Environment]::NewLine
         [System.IO.File]::WriteAllText($optionFile, $options + [Environment]::NewLine, ([System.Text.UTF8Encoding]::new($false)))
+        Set-PrivateFileAcl -Path $optionFile
         Write-Output 'Installing the local PostgreSQL database engine...'
         $pgProcess = Start-Process -FilePath $pgInstaller -ArgumentList @('--mode', 'unattended', '--unattendedmodeui', 'minimal', '--optionfile', $optionFile) -Wait -PassThru
         Remove-Item -LiteralPath $optionFile -Force -ErrorAction SilentlyContinue
@@ -123,6 +124,12 @@ try {
         if (-not $postgresService) { throw "PostgreSQL installation failed (exit code $($pgProcess.ExitCode))." }
     }
 
+    if (Test-Path -LiteralPath $pgRoot) {
+        & icacls.exe $pgRoot /grant '*S-1-5-20:(OI)(CI)RX' /T /C | Out-Null
+    }
+    if (Test-Path -LiteralPath $pgData) {
+        & icacls.exe $pgData /grant '*S-1-5-20:(OI)(CI)M' /T /C | Out-Null
+    }
     $postgresService = Get-Service -Name $pgServiceName
     if ($postgresService.Status -ne 'Running') { Start-Service -Name $pgServiceName }
     $ready = $false
