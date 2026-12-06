@@ -85,10 +85,11 @@ function applyBranding(branding) {
     const imageType = /^data:image\/(png|jpeg|webp);/.exec(logoUrl);
     favicon.type = imageType ? "image/" + imageType[1] : "image/svg+xml";
   }
-  $("[data-business-logo]").forEach(image => {
+  $$("[data-business-logo]").forEach(image => {
     image.src = logoUrl;
     image.alt = shopName + " logo";
   });
+  $$("[data-business-name]").forEach(element => { element.textContent = shopName; });
   const crumb = $("#business-crumb");
   if (crumb) crumb.textContent = shopName.toUpperCase() + " /";
 }
