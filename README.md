@@ -22,7 +22,29 @@ Customer storefront, public checkout and payment-gateway integration are deliber
 
 Bank transfers are marked paid only after a staff member has manually verified receipt of funds. Internet-free operation **does not** independently verify transfers or authorise card payments. No refunds, credit terms, unattended direct printer spooler or complete login audit yet. No public internet exposure is recommended.
 
+## Windows installer (recommended for shop clients)
+
+A native Windows x64 installer is built by the **Windows Installer** GitHub Actions workflow. The resulting `HouseOfScent-Setup-<version>-x64.exe` bundles the compiled NestJS application, production Node.js runtime, PostgreSQL 16 server installer and Windows service wrapper. Clients do not need Docker, Node.js, Git or PostgreSQL installed beforehand.
+
+1. Run the installer as a Windows administrator on the dedicated shop server PC.
+2. Enter the business name and create the first OWNER account in the installer.
+3. Setup installs PostgreSQL locally, creates the shop database, applies Prisma migrations, bootstraps the OWNER, enables offline license enforcement and registers the application as an automatic Windows service.
+4. The installer opens the local website and displays the shop LAN address. The owner activates the installation by sending its installation ID to the vendor and entering the signed offline license key.
+5. Configure the logo, brand colours, receipt address and footer under Business Settings.
+
+**Other cashier computers:** open a browser and visit `http://SERVER_LAN_IP:PORT`. Only the dedicated server PC runs the application and PostgreSQL. Cashier laptops need only a browser. Keep the server PC powered on and prevent it from sleeping during business hours.
+
+**Network safety:** the application listens on the shop LAN. The installer creates a Windows Firewall rule for the selected app port on the Private profile and Local Subnet only. PostgreSQL listens on loopback and is not exposed to the LAN. Do not forward the app port through the router or expose it to the public internet.
+
+**Local data:** PostgreSQL data, the app configuration and logs live under `C:\\ProgramData\\HouseOfScent`. Normal upgrades preserve this directory. Uninstall stops the app and database services but deliberately preserves the database and configuration so a reinstall can recover the shop. Back up this folder and keep separate verified backups before hardware replacement or OS reinstallation.
+
+**License security:** the installer contains the vendor's public verification key only. The private signing key remains on the vendor workstation and must never be included in a customer installer or repository. The first launch shows the installation ID and activation screen; no cloud connection is required.
+
+**Source packaging:** the installer ships compiled JavaScript, static assets and production dependencies rather than the TypeScript source tree. A Windows installer is not cryptographic source-code protection: determined users with local administrator access can inspect or reverse-engineer packaged JavaScript. Never place signing secrets, API credentials or vendor private keys in the payload.
+
 ## Run the entire shop system on one PC (Docker Desktop)
+
+
 
 1. Install Docker Desktop and Git on the **server computer** (or Docker Engine + Compose on Linux).
 2. Clone the inventory branch, or use it after merging:
@@ -54,7 +76,7 @@ The first commercial licensing step works without a cloud server. Each installat
 
 The signed key is bound to that installation ID, includes its expiry date and carries a three-day grace period. The local app enforces expiry without needing the cloud. It also records the last observed system time and flags a significant clock rollback. This is a practical offline control, not tamper-proof protection against a person with Windows administrator access.
 
-For existing development installations, licensing enforcement defaults to off. Do not enable it until the vendor signing key has been generated and the public key is part of the app build. The cloud licensing service, online payment verification, remote suspension dashboard and Windows installer are subsequent stages; they are not included in this manual-key foundation.
+For existing development installations, licensing enforcement defaults to off. Do not enable it until the vendor signing key has been generated and the public key is part of the app build. The cloud licensing service, online payment verification and remote suspension dashboard are future enhancements. The Windows installer uses the existing manual offline-key workflow and does not require cloud services.
 
 ## Routine backups
 
