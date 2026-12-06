@@ -61,6 +61,23 @@ describe('SettingsService', () => {
     });
   });
 
+  it('returns a lightweight unchanged response when the public branding version matches', async () => {
+    prisma.shopSettings.findUnique.mockResolvedValue({
+      id: 'main',
+      shopName: 'Northside Market',
+      logoUrl: 'data:image/png;base64,large-logo',
+      primaryColor: '#112233',
+      secondaryColor: '#223344',
+      accentColor: '#AABBCC',
+      updatedAt: new Date('2026-12-06T08:00:00.000Z'),
+    });
+
+    await expect(service.getPublicBranding('2026-12-06T08:00:00.000Z')).resolves.toEqual({
+      unchanged: true,
+      updatedAt: '2026-12-06T08:00:00.000Z',
+    });
+  });
+
   it('creates neutral business defaults when no settings row exists', async () => {
     prisma.shopSettings.findUnique.mockResolvedValue(null);
     prisma.shopSettings.upsert.mockResolvedValue({
