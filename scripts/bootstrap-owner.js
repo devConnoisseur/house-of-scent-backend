@@ -1,7 +1,8 @@
 "use strict";
 
 require("reflect-metadata");
-require("dotenv/config");
+const path = require("node:path");
+require("dotenv").config({ path: process.env.HOS_CONFIG_PATH || path.resolve(process.cwd(), ".env") });
 
 const { PrismaClient, UserRole } = require("@prisma/client");
 const bcrypt = require("bcryptjs");
@@ -40,6 +41,15 @@ async function bootstrapOwner() {
       data: { name, email, passwordHash, role: UserRole.OWNER },
       select: { id: true, name: true, email: true, role: true },
     });
+
+    const businessName = process.env.BOOTSTRAP_BUSINESS_NAME?.trim();
+    if (businessName) {
+      await prisma.shopSettings.upsert({
+        where: { id: "main" },
+        update: { shopName: businessName },
+        create: { id: "main", shopName: businessName },
+      });
+    }
 
     process.stdout.write("Owner account created: " + owner.email + "\n");
   } finally {
