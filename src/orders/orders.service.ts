@@ -135,7 +135,7 @@ export class OrdersService {
       }
       const id = randomUUID();
       const order = await tx.order.create({ data: {
-        id, orderNumber: 'HOS-ORD-' + id.replace(/-/g, '').slice(0, 16).toUpperCase(),
+        id, orderNumber: 'ORD-' + id.replace(/-/g, '').slice(0, 16).toUpperCase(),
         channel: OrderChannel.IN_STORE, status: OrderStatus.PENDING_PAYMENT, branchId: dto.branchId,
         createdById: actor.id, customerId, subtotal: fromKobo(subtotalKobo), discount: fromKobo(discountKobo),
         discountReason: fixedDiscountKobo ? dto.discountReason?.trim() : null,
@@ -213,7 +213,7 @@ export class OrdersService {
         shopName: setting.shopName, address: setting.address, city: setting.city,
         phone: setting.phone, logoUrl: setting.logoUrl, footerText: setting.footerText,
       } : DEFAULT_SHOP_SETTINGS;
-      const receiptNumber = 'HOS-' + new Date().getUTCFullYear() + '-' + order.id.replace(/-/g, '').slice(0, 16).toUpperCase();
+      const receiptNumber = 'RCP-' + new Date().getUTCFullYear() + '-' + order.id.replace(/-/g, '').slice(0, 16).toUpperCase();
       const now = new Date();
       await tx.payment.create({ data: {
         orderId: order.id, method: dto.method, status: PaymentStatus.CONFIRMED,
