@@ -35,7 +35,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Install dependencies and build Windows application
         shell: pwsh
@@ -107,7 +106,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path (Join-Path $stage 'runtime'), (Join-Path $stage 'redist'), (Join-Path $stage 'service'), (Join-Path $stage 'scripts\windows') | Out-Null
           Copy-Item -LiteralPath 'scripts\bootstrap-owner.js' -Destination (Join-Path $stage 'scripts\bootstrap-owner.js') -Force
           Copy-Item -LiteralPath 'scripts\windows-service.js' -Destination (Join-Path $stage 'scripts\windows-service.js') -Force
-          Copy-Item -LiteralPath 'scripts\windows\*' -Destination (Join-Path $stage 'scripts\windows') -Recurse -Force
+          Copy-Item -Path 'scripts\windows\*' -Destination (Join-Path $stage 'scripts\windows') -Recurse -Force
           Copy-Item -LiteralPath (Get-Command node.exe).Source -Destination (Join-Path $stage 'runtime\node.exe') -Force
           Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'postgresql-16.16-1-windows-x64.exe') -Destination (Join-Path $stage 'redist\postgresql-16.16-1-windows-x64.exe') -Force
           Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'HouseOfScentService.exe') -Destination (Join-Path $stage 'service\HouseOfScentService.exe') -Force
