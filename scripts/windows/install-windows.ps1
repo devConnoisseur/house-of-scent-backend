@@ -76,7 +76,8 @@ try {
         $dbPort = Get-FreeTcpPort -Candidates @(54329, 54330, 54331, 54332, 54333, 54334)
         $dbPassword = New-RandomSecret
         $jwtSecret = New-RandomSecret
-        $pgSuperPassword = New-RandomSecret
+        $pgSuperPassword = 'Aa1!' + (New-RandomSecret)
+        $pgServicePassword = 'Bb2!' + (New-RandomSecret)
         $databaseUrl = "postgresql://hos:$dbPassword@127.0.0.1:$dbPort/house_of_scent?schema=public"
         $config = @(
             'NODE_ENV=production'
@@ -88,7 +89,8 @@ try {
             'LICENSE_ENFORCEMENT_ENABLED=true'
         ) -join [Environment]::NewLine
         [System.IO.File]::WriteAllText($configPath, $config + [Environment]::NewLine, ([System.Text.UTF8Encoding]::new($false)))
-        [System.IO.File]::WriteAllText($adminSecretPath, $pgSuperPassword, ([System.Text.UTF8Encoding]::new($false)))
+        $adminSecret = $pgSuperPassword + [Environment]::NewLine + $pgServicePassword
+        [System.IO.File]::WriteAllText($adminSecretPath, $adminSecret, ([System.Text.UTF8Encoding]::new($false)))
         Set-PrivateFileAcl -Path $adminSecretPath
     } else {
         $appPort = [int](Get-EnvValue -Path $configPath -Name 'PORT')
@@ -101,7 +103,10 @@ try {
         if (-not (Test-Path -LiteralPath $adminSecretPath)) {
             throw 'The local PostgreSQL administrator secret is missing. Existing shop data has been preserved; contact support before reinstalling.'
         }
-        $pgSuperPassword = [System.IO.File]::ReadAllText($adminSecretPath).Trim()
+        $adminSecret = [System.IO.File]::ReadAllLines($adminSecretPath)
+        if ($adminSecret.Count -lt 2) { throw 'The local PostgreSQL administrator secret is incomplete. Existing shop data has been preserved.' }
+        $pgSuperPassword = $adminSecret[0].Trim()
+        $pgServicePassword = $adminSecret[1].Trim()
     }
 
     Set-PrivateFileAcl -Path $configPath -AllowLocalServiceRead $true
@@ -116,8 +121,10 @@ try {
             "serverport=$dbPort"
             'superaccount=postgres'
             "superpassword=$pgSuperPassword"
+            "serviceaccount=hosdb"
+            "servicepassword=$pgServicePassword"
             "servicename=$pgServiceName"
-            'enable-components=server,commandlinetools'
+            'disable-components=pgAdmin,stackbuilder'
             'enable_acledit=1'
             'install_runtimes=0'
             'create_shortcuts=0'
@@ -131,11 +138,12 @@ try {
         if (-not $postgresService) { throw "PostgreSQL installation failed (exit code $($pgProcess.ExitCode))." }
     }
 
+    $pgServiceAccount = "$env:COMPUTERNAME\hosdb"
     if (Test-Path -LiteralPath $pgRoot) {
-        & icacls.exe $pgRoot /grant '*S-1-5-20:(OI)(CI)RX' /T /C | Out-Null
+        & icacls.exe $pgRoot /grant ($pgServiceAccount + ':(OI)(CI)RX') /T /C | Out-Null
     }
     if (Test-Path -LiteralPath $pgData) {
-        & icacls.exe $pgData /grant '*S-1-5-20:(OI)(CI)M' /T /C | Out-Null
+        & icacls.exe $pgData /grant ($pgServiceAccount + ':(OI)(CI)M') /T /C | Out-Null
     }
     $postgresService = Get-Service -Name $pgServiceName
     if ($postgresService.Status -ne 'Running') { Start-Service -Name $pgServiceName }
