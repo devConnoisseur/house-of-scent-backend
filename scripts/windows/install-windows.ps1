@@ -71,6 +71,10 @@ try {
         throw "Microsoft Visual C++ runtime installation failed (exit code $($vcProcess.ExitCode))."
     }
 
+    if (-not (Test-Path -LiteralPath $configPath) -and (Get-Service -Name $pgServiceName -ErrorAction SilentlyContinue)) {
+        throw 'A House of Scent PostgreSQL service already exists but its local configuration is missing. Do not create a new database; restore ProgramData\HouseOfScent or contact support.'
+    }
+
     if (-not (Test-Path -LiteralPath $configPath)) {
         $appPort = Get-FreeTcpPort -Candidates @(3000, 3005, 3010, 3100, 3200)
         $dbPort = Get-FreeTcpPort -Candidates @(54329, 54330, 54331, 54332, 54333, 54334)
