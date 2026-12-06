@@ -80,8 +80,8 @@ try {
             "CORS_ORIGINS=http://localhost:$appPort"
             'LICENSE_ENFORCEMENT_ENABLED=true'
         ) -join [Environment]::NewLine
-        [System.IO.File]::WriteAllText($configPath, $config + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
-        [System.IO.File]::WriteAllText($adminSecretPath, $pgSuperPassword, (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText($configPath, $config + [Environment]::NewLine, ([System.Text.UTF8Encoding]::new($false)))
+        [System.IO.File]::WriteAllText($adminSecretPath, $pgSuperPassword, ([System.Text.UTF8Encoding]::new($false)))
         Set-PrivateFileAcl -Path $adminSecretPath
     } else {
         $appPort = [int](Get-EnvValue -Path $configPath -Name 'PORT')
@@ -115,7 +115,7 @@ try {
             'install_runtimes=1'
             'create_shortcuts=0'
         ) -join [Environment]::NewLine
-        [System.IO.File]::WriteAllText($optionFile, $options + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText($optionFile, $options + [Environment]::NewLine, ([System.Text.UTF8Encoding]::new($false)))
         Write-Output 'Installing the local PostgreSQL database engine...'
         $pgProcess = Start-Process -FilePath $pgInstaller -ArgumentList @('--mode', 'unattended', '--unattendedmodeui', 'minimal', '--optionfile', $optionFile) -Wait -PassThru
         Remove-Item -LiteralPath $optionFile -Force -ErrorAction SilentlyContinue
