@@ -49,6 +49,6 @@ jobs:
             sleep 2
           done
           curl -fsS http://localhost:3000/api/v1/health/ready
-          curl -fsS http://localhost:3000/ | grep -q 'House of Scent'
+          curl -fsS http://localhost:3000/ | grep -q 'Your Business · Inventory'
           docker logs hos-shop-ci | tail -30
           docker stop hos-shop-ci
