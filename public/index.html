@@ -8,7 +8,7 @@
 <script defer src="/app.js"></script></head>
 <body>
 <section id="license-screen" class="login-wrap hidden">
-  <div class="login-identity"><img data-business-logo src="/assets/business-placeholder.svg" alt="Business logo"><span>SOFTWARE ACTIVATION</span></div>
+  <div class="login-identity"><img data-business-logo src="/assets/business-placeholder.svg" alt="Business logo"><strong data-business-name id="license-business-name">Your Business</strong><span>SOFTWARE ACTIVATION</span></div>
   <div class="login-card license-card">
     <span class="eyebrow">SOFTWARE ACTIVATION</span>
     <h1>Activate this shop.</h1>
@@ -28,7 +28,7 @@
   </div>
 </section>
 <section id="login-screen" class="login-wrap">
-  <div class="login-identity"><img data-business-logo src="/assets/business-placeholder.svg" alt="Business logo"><span>BUSINESS MANAGEMENT SYSTEM</span></div>
+  <div class="login-identity"><img data-business-logo src="/assets/business-placeholder.svg" alt="Business logo"><strong data-business-name id="login-business-name">Your Business</strong><span>BUSINESS MANAGEMENT SYSTEM</span></div>
   <form id="login-form" class="login-card">
     <span class="eyebrow">STAFF ACCESS</span>
     <h1>Welcome back.</h1><p class="muted">Sign in to manage sales, stock and receipts on the shop network.</p>
@@ -40,7 +40,7 @@
 </section>
 <div id="app" class="app-shell hidden">
   <aside class="sidebar">
-    <div class="sidebar-brand"><img id="brand-logo" data-business-logo src="/assets/business-placeholder.svg" alt="Business logo"><small id="brand-caption">BUSINESS OPERATIONS</small></div>
+    <div class="sidebar-brand"><img id="brand-logo" data-business-logo src="/assets/business-placeholder.svg" alt="Business logo"><strong data-business-name id="sidebar-business-name">Your Business</strong><small id="brand-caption">BUSINESS OPERATIONS</small></div>
     <nav id="nav" aria-label="Main">
       <button type="button" class="nav-link active" data-page="overview"><span>◫</span> Overview</button>
       <button type="button" class="nav-link" data-page="checkout"><span>⊕</span> New sale</button>
