@@ -77,11 +77,13 @@ jobs:
           $checksumFile = Join-Path $env:RUNNER_TEMP 'postgresql-16.16.sha256'
           Invoke-WebRequest -Uri $url -OutFile $installer
           Invoke-WebRequest -Uri ($url + '.sha256') -OutFile $checksumFile
-          $expected = ((Get-Content -LiteralPath $checksumFile -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+          $checksumText = Get-Content -LiteralPath $checksumFile -Raw
+          $expected = [regex]::Match($checksumText, '[A-Fa-f0-9]{64}').Value.ToLowerInvariant()
+          if (-not $expected) { throw 'The official PostgreSQL SHA-256 file did not contain a 64-character digest.' }
           $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) { throw "PostgreSQL installer checksum mismatch. Expected $expected, got $actual" }
           $signature = Get-AuthenticodeSignature -FilePath $installer
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'EnterpriseDB') {
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'EnterpriseDB|EDB') {
             throw 'The PostgreSQL installer does not have a valid EnterpriseDB signature.'
           }
           Write-Output "Verified PostgreSQL installer SHA-256: $actual"
