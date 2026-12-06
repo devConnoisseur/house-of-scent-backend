@@ -1181,7 +1181,10 @@ setInterval(async()=>{
 // browsers pick up an owner's saved name, logo and colours without signing out.
 setInterval(async()=>{
   try {
-    const latest = await api("/public/branding");
+    const since = state.settings?.updatedAt;
+    const path = since ? "/public/branding?since=" + encodeURIComponent(since) : "/public/branding";
+    const latest = await api(path);
+    if (latest.unchanged) return;
     const keys = ["shopName", "logoUrl", "primaryColor", "secondaryColor", "accentColor"];
     const changed = keys.some(key => latest[key] !== state.settings?.[key]);
     if (changed) {
