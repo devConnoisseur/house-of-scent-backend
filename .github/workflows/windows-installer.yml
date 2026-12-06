@@ -164,7 +164,12 @@ jobs:
         run: |
           $setup = Get-ChildItem -LiteralPath 'artifacts' -Filter '*.exe' | Select-Object -First 1
           $arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /BusinessName="CI Demo Shop" /OwnerName="CI Owner" /OwnerEmail=ci-owner@example.test /OwnerPassword=CiStrongPassw0rd2026! /DIR="C:\Program Files\House of Scent"'
-          $process = Start-Process -FilePath $setup.FullName -ArgumentList $arguments -Wait -PassThru
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList $arguments -PassThru
+          if (-not $process.WaitForExit(1800000)) {
+            $process.Kill()
+            $process.WaitForExit()
+            throw 'The Windows setup smoke test exceeded 30 minutes.'
+          }
           if ($process.ExitCode -ne 0) { throw "The installer exited with code $($process.ExitCode)" }
 
           $configPath = Join-Path $env:ProgramData 'HouseOfScent\app.env'
