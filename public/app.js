@@ -1187,10 +1187,8 @@ setInterval(async()=>{
     if (latest.unchanged) return;
     const keys = ["shopName", "logoUrl", "primaryColor", "secondaryColor", "accentColor"];
     const changed = keys.some(key => latest[key] !== state.settings?.[key]);
-    if (changed) {
-      state.settings = { ...(state.settings || {}), ...latest };
-      applyBranding(state.settings);
-    }
+    state.settings = { ...(state.settings || {}), ...latest };
+    if (changed) applyBranding(state.settings);
   } catch (_) { /* Keep the last applied branding during a temporary network issue. */ }
 },30000);
 initializeApplication();
