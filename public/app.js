@@ -190,7 +190,7 @@ function applyRoleNavigation() {
 }
 function pageHeader(title, description, actions = "") {
   const businessName = state.settings?.shopName || DEFAULT_BRANDING.shopName;
-  return '<header class="page-header"><div><span class="eyebrow">' + h(businessName) + '</span><h1>' + h(title) +
+  return '<header class="page-header"><div><span class="eyebrow" data-business-name>' + h(businessName) + '</span><h1>' + h(title) +
     '</h1><p>' + h(description) + '</p></div><div class="actions">' + actions + '</div></header>';
 }
 function empty(message, columns = 1) { return '<tr><td class="empty" colspan="' + columns + '">' + h(message) + '</td></tr>'; }
@@ -1176,6 +1176,20 @@ setInterval(async()=>{
   await syncAlerts();
   if(state.page==="alerts"&&before!==state.alerts.length)await renderAlerts();
 },15000);
+
+// Branding is shared across the shop LAN. Refresh it so other open cashier
+// browsers pick up an owner's saved name, logo and colours without signing out.
+setInterval(async()=>{
+  try {
+    const latest = await api("/public/branding");
+    const keys = ["shopName", "logoUrl", "primaryColor", "secondaryColor", "accentColor"];
+    const changed = keys.some(key => latest[key] !== state.settings?.[key]);
+    if (changed) {
+      state.settings = { ...(state.settings || {}), ...latest };
+      applyBranding(state.settings);
+    }
+  } catch (_) { /* Keep the last applied branding during a temporary network issue. */ }
+},30000);
 initializeApplication();
 
 
