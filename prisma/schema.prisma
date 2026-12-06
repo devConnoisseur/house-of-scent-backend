@@ -265,14 +265,17 @@ model Payment {
 }
 
 model ShopSettings {
-  id         String   @id @default("main")
-  shopName   String   @default("House of Scent") @map("shop_name")
-  address    String   @default("12 Sample Avenue (DEMO), Lekki, Lagos, Nigeria")
-  city       String   @default("Lagos")
-  phone      String   @default("+234 000 000 0000")
-  logoUrl    String   @default("/assets/hos-placeholder.svg") @map("logo_url")
-  footerText String   @default("Thank you for choosing House of Scent.") @map("footer_text")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  id             String   @id @default("main")
+  shopName       String   @default("Your Business") @map("shop_name")
+  address        String   @default("")
+  city           String   @default("")
+  phone          String   @default("")
+  logoUrl        String   @default("/assets/business-placeholder.svg") @map("logo_url")
+  footerText     String   @default("Thank you for your purchase.") @map("footer_text")
+  primaryColor   String   @default("#0B2A1E") @map("primary_color")
+  secondaryColor String   @default("#0E3B2A") @map("secondary_color")
+  accentColor    String   @default("#B8F35A") @map("accent_color")
+  updatedAt      DateTime @updatedAt @map("updated_at")
   @@map("shop_settings")
 }
 
