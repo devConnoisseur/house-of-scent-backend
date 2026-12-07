@@ -549,7 +549,8 @@ async function renderCheckout() {
     '</div><div class="panel pad"><h2>Order details</h2><form id="checkout-form"><div class="form-grid">' +
     selectField("branchId", "Shop branch", branchOptions(), draft.branchId || state.branches[0].id, 'id="sale-branch" class="wide"') +
     field("customerName", "Customer name (optional)", "text", draft.customerName || "", 'id="client-name"') +
-    field("customerPhone", "Phone (optional)", "tel", draft.customerPhone || "", 'id="client-phone"') +
+    field("customerPhone", "Customer phone (optional)", "tel", draft.customerPhone || "", 'id="client-phone" autocomplete="tel"') +
+    '<div class="wide small muted" id="customer-lookup-status" aria-live="polite">Enter a phone number to check this shop’s saved customer records offline.</div>' +
     field("discount", "Additional fixed discount (₦)", "number", draft.discount || "0", 'id="order-discount" min="0" step=".01"') +
     field("discountReason", "Reason for additional discount", "text", draft.discountReason || "", 'id="discount-reason"') +
     '</div><div class="order-total">' +
@@ -589,6 +590,48 @@ async function renderCheckout() {
   $$("[data-remove]").forEach(b => b.onclick = () => { saveDraft();state.cart.splice(Number(b.dataset.remove),1);renderCheckout(); });
   $("#order-discount").oninput = totals;
   ["#client-name","#client-phone","#sale-branch","#discount-reason"].forEach(s => $(s).onchange = saveDraft);
+  $("#client-name").oninput = saveDraft;
+  let customerLookupTimer = null;
+  let customerLookupSequence = 0;
+  let autoFilledCustomerName = null;
+  $("#client-phone").addEventListener("input", () => {
+    if (autoFilledCustomerName && $("#client-name").value.trim() === autoFilledCustomerName) {
+      $("#client-name").value = "";
+      state.orderDraft.customerName = "";
+      autoFilledCustomerName = null;
+    }
+    saveDraft();
+    clearTimeout(customerLookupTimer);
+    const sequence = ++customerLookupSequence;
+    const phone = $("#client-phone").value.trim();
+    const status = $("#customer-lookup-status");
+    if (!phone) {
+      status.textContent = "Enter a phone number to check this shop’s saved customer records offline.";
+      return;
+    }
+    if (phone.replace(/[^0-9]/g, "").length < 7) {
+      status.textContent = "Enter a few more digits to search saved customers.";
+      return;
+    }
+    status.textContent = "Checking saved customer records…";
+    customerLookupTimer = setTimeout(async () => {
+      try {
+        const result = await api("/admin/customers/lookup?phone=" + encodeURIComponent(phone));
+        if (sequence !== customerLookupSequence || $("#client-phone").value.trim() !== phone) return;
+        if (result.found && result.customer) {
+          $("#client-name").value = result.customer.fullName;
+          state.orderDraft.customerName = result.customer.fullName;
+          autoFilledCustomerName = result.customer.fullName;
+          status.textContent = "Existing customer found: " + result.customer.fullName;
+        } else {
+          status.textContent = "New customer. Enter their name and it will be saved with this sale.";
+        }
+        saveDraft();
+      } catch (error) {
+        if (sequence === customerLookupSequence) status.textContent = error.message;
+      }
+    }, 350);
+  });
   $("#checkout-form").onsubmit = async (event) => {
     event.preventDefault(); totals();
     const t = cartTotals();
@@ -723,26 +766,93 @@ function writeReceiptWindow(popup, receipt) {
   let logo = safeBusinessLogo(s.logoUrl);
   if (logo.startsWith("/assets/")) logo = location.origin + logo;
   if (!logo.startsWith("data:image/") && !logo.startsWith(location.origin + "/assets/")) logo = location.origin + "/assets/business-placeholder.svg";
-  const products = receipt.items.map(i => '<tr><td>' + h(i.productName) + '<small>' + h(i.sku) + '</small><small>' +
-    h(i.quantity) + ' × ' + money(i.unitPrice) + '</small></td><td>' + money(i.lineTotal) + '</td></tr>').join("");
-  const method = receipt.payments?.find(p => p.status === "CONFIRMED")?.method || "—";
+
+  const businessAddress = [s.address, s.city].filter(Boolean).join(", ");
+  const businessPhones = String(s.phone || "").split(/[,;\n]+/).map(value => value.trim()).filter(Boolean);
+  const phoneMarkup = businessPhones.map(value => '<div>' + h(value) + '</div>').join("");
+  const customerName = receipt.customer?.fullName || "Walk-in customer";
+  const customerPhone = receipt.customer?.phone || "—";
+  const lineDiscountTotal = receipt.items.reduce((sum, item) => sum + Number(item.discountAmount || 0), 0);
+  const additionalDiscount = Math.max(0, Number(receipt.discount || 0) - lineDiscountTotal);
+
+  const products = receipt.items.map(item => {
+    const listedRate = Number(item.listedUnitPrice || 0);
+    const rate = listedRate > 0 ? listedRate : Number(item.unitPrice || 0);
+    return '<tr>' +
+      '<td class="code">' + h(item.sku) + '</td>' +
+      '<td class="description">' + h(item.productName) + '</td>' +
+      '<td class="quantity">' + h(item.quantity) + '</td>' +
+      '<td class="number">' + money(rate) + '</td>' +
+      '<td class="number">' + money(item.discountAmount || 0) + '</td>' +
+      '<td class="number">' + money(item.lineTotal) + '</td>' +
+      '</tr>';
+  }).join("");
+
+  const method = receipt.payments?.find(payment => payment.status === "CONFIRMED")?.method || "—";
   const markup = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Receipt ' + h(receipt.receiptNumber) +
-    '</title><style>@page{size:80mm auto;margin:4mm}*{box-sizing:border-box}body{font:12px/1.45 Arial,sans-serif;width:72mm;margin:0 auto;color:#111}.center{text-align:center}img{max-width:55mm;max-height:22mm;object-fit:contain}h2{font-size:15px;letter-spacing:1px;margin:3px 0}.sub{font-size:10px;color:#555}hr{border:0;border-top:1px dashed #777;margin:11px 0}.row{display:flex;justify-content:space-between;gap:8px;margin:4px 0}table{width:100%;border-collapse:collapse}td{text-align:left;padding:7px 0;vertical-align:top;border-bottom:1px dotted #aaa}td:last-child{text-align:right;white-space:nowrap}small{display:block;color:#555}.total{font-size:16px;font-weight:800}.paid{border:1px solid #333;display:inline-block;padding:3px 13px;font-weight:bold;letter-spacing:2px;margin:10px}.foot{font-size:11px;margin:15px 0}@media screen{body{padding:18px;box-shadow:0 0 12px #ddd;margin:20px auto;background:white}}@media print{body{padding:0;box-shadow:none}}</style></head><body>' +
-    '<div class="center"><img src="' + h(logo) + '" alt="' + h(businessName) + ' logo"><h2>' + h(businessName) +
-    '</h2><div class="sub">' + h(s.address || "") + '</div><div class="sub">' + h(s.city || "") + ' · ' + h(s.phone || "") +
-    '</div><div class="paid">PAID</div></div><hr>' +
-    '<div class="row"><span>Receipt</span><strong>' + h(receipt.receiptNumber) + '</strong></div>' +
-    '<div class="row"><span>Date</span><span>' + h(dateTime(receipt.paidAt)) + '</span></div>' +
-    '<div class="row"><span>Order</span><span>' + h(receipt.orderNumber) + '</span></div>' +
-    '<div class="row"><span>Cashier</span><span>' + h(receipt.createdBy?.name || "Staff") + '</span></div>' +
-    '<div class="row"><span>Payment</span><span>' + h(method.replaceAll("_", " ")) + '</span></div><hr>' +
-    '<table><tbody>' + products + '</tbody></table><hr>' +
-    '<div class="row"><span>Original subtotal</span><span>' + money(receipt.subtotal) + '</span></div>' +
-    '<div class="row"><span>Total discounts</span><span>−' + money(receipt.discount) + '</span></div>' +
-    '<div class="row total"><span>TOTAL PAID</span><span>' + money(receipt.total) + '</span></div><hr>' +
-    '<p class="center foot">' + h(s.footerText || "Thank you for shopping with us.") + '</p>' +
-    '<p class="center sub">' + h(businessName) + ' · Receipt</p>' +
-    '<script>window.onload=function(){setTimeout(function(){window.focus();window.print()},500)};<\/script></body></html>';
+    '</title><style>' +
+    '@page{size:A5 portrait;margin:8mm}' +
+    '*{box-sizing:border-box}' +
+    'html,body{margin:0;padding:0;color:#111;font-family:Arial,Helvetica,sans-serif}' +
+    'body{width:132mm;margin:0 auto;font-size:8.5pt;line-height:1.35}' +
+    '.header{display:grid;grid-template-columns:42% 58%;gap:5mm;align-items:center;border-bottom:1.5px solid #222;padding-bottom:4mm;margin-bottom:4mm}' +
+    '.brand-logo{max-width:100%;max-height:24mm;object-fit:contain;object-position:left center}' +
+    '.contact{text-align:right;overflow-wrap:anywhere;font-size:8pt}' +
+    '.contact strong{display:block;font-size:10pt;margin-bottom:2mm}' +
+    '.contact div{margin:1px 0}' +
+    '.document-title{font-size:13pt;font-weight:800;letter-spacing:1.1px;margin:2mm 0 3mm}' +
+    '.meta{display:grid;grid-template-columns:1fr 1fr;gap:2mm 6mm;margin-bottom:3mm}' +
+    '.meta div{display:flex;justify-content:space-between;gap:3mm;border-bottom:1px dotted #aaa;padding:1mm 0}' +
+    '.meta span{color:#444}.meta strong{text-align:right;overflow-wrap:anywhere}' +
+    '.customer{display:grid;grid-template-columns:1fr 1fr;gap:4mm;background:#f4f4f4;border:1px solid #aaa;padding:2.5mm;margin:3mm 0 4mm}' +
+    '.customer span{display:block;color:#555;font-size:7.5pt}.customer strong{display:block;font-size:9pt;overflow-wrap:anywhere}' +
+    'table{width:100%;border-collapse:collapse;table-layout:fixed;margin:2mm 0 4mm}' +
+    'thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}' +
+    'th,td{border:1px solid #333;padding:2mm 1.3mm;vertical-align:top;font-size:7.3pt;overflow-wrap:anywhere}' +
+    'th{background:#eee;text-align:center;font-weight:800}' +
+    'td.code{width:17%;font-size:6.8pt}td.description{width:25%}td.quantity{width:10%;text-align:center}td.number{width:16%;text-align:right;white-space:nowrap;font-size:7pt}' +
+    '.summary{width:56%;margin-left:auto;border-collapse:collapse}' +
+    '.summary td{border:0;border-bottom:1px solid #bbb;padding:1.5mm 1mm;font-size:8pt}' +
+    '.summary td:last-child{text-align:right;white-space:nowrap;font-weight:700}' +
+    '.summary .grand td{border-top:1.5px solid #111;border-bottom:1.5px solid #111;font-size:10pt;font-weight:800}' +
+    '.paid{display:inline-block;border:1.5px solid #222;padding:1.5mm 8mm;font-size:11pt;font-weight:900;letter-spacing:2px;transform:rotate(-3deg);margin:3mm 0}' +
+    '.payment{margin-top:2mm;font-size:8pt}.footer{border-top:1px solid #aaa;margin-top:5mm;padding-top:3mm;text-align:center;font-size:7.5pt}' +
+    '.signatures{display:grid;grid-template-columns:1fr 1fr;gap:12mm;margin-top:9mm;font-size:7.5pt}' +
+    '.signatures div{border-top:1px solid #333;padding-top:1.5mm;text-align:center}' +
+    '@media screen{body{background:#fff;padding:8mm;box-shadow:0 0 12px #ccc;margin:20px auto;width:148mm;min-height:210mm}}' +
+    '@media print{body{width:auto;margin:0;padding:0;box-shadow:none}}' +
+    '</style></head><body>' +
+    '<header class="header">' +
+      '<div><img class="brand-logo" src="' + h(logo) + '" alt="' + h(businessName) + ' logo"></div>' +
+      '<div class="contact"><strong>' + h(businessName) + '</strong>' +
+        (businessAddress ? '<div>' + h(businessAddress) + '</div>' : '') + phoneMarkup +
+      '</div>' +
+    '</header>' +
+    '<div class="document-title">SALES RECEIPT</div>' +
+    '<section class="meta">' +
+      '<div><span>Receipt No.</span><strong>' + h(receipt.receiptNumber) + '</strong></div>' +
+      '<div><span>Invoice date</span><strong>' + h(dateTime(receipt.paidAt)) + '</strong></div>' +
+      '<div><span>Order No.</span><strong>' + h(receipt.orderNumber) + '</strong></div>' +
+      '<div><span>Sales rep.</span><strong>' + h(receipt.createdBy?.name || "Staff") + '</strong></div>' +
+    '</section>' +
+    '<section class="customer">' +
+      '<div><span>Customer</span><strong>' + h(customerName) + '</strong></div>' +
+      '<div><span>Phone number</span><strong>' + h(customerPhone) + '</strong></div>' +
+    '</section>' +
+    '<table><thead><tr><th style="width:17%">Product</th><th style="width:25%">Description</th><th style="width:10%">Quantity</th><th style="width:16%">Rate</th><th style="width:16%">Discount</th><th style="width:16%">Amount</th></tr></thead>' +
+      '<tbody>' + products + '</tbody></table>' +
+    '<table class="summary"><tbody>' +
+      '<tr><td>Subtotal</td><td>' + money(receipt.subtotal) + '</td></tr>' +
+      '<tr><td>Item discounts</td><td>−' + money(lineDiscountTotal) + '</td></tr>' +
+      '<tr><td>Additional discount</td><td>−' + money(additionalDiscount) + '</td></tr>' +
+      '<tr class="grand"><td>TOTAL PAID</td><td>' + money(receipt.total) + '</td></tr>' +
+      '<tr><td>Amount due</td><td>' + money(0) + '</td></tr>' +
+    '</tbody></table>' +
+    '<div class="payment">Payment method: <strong>' + h(method.replaceAll("_", " ")) + '</strong></div>' +
+    '<div class="paid">PAID</div>' +
+    '<div class="footer">' + h(s.footerText || "Thank you for your purchase.") + '</div>' +
+    '<div class="signatures"><div>Customer signature</div><div>Authorised by</div></div>' +
+    '<script>window.onload=function(){setTimeout(function(){window.focus();window.print()},500)};</script></body></html>';
   popup.document.open();
   popup.document.write(markup);
   popup.document.close();
@@ -1013,7 +1123,7 @@ async function renderSettings() {
           '<p class="muted small">These details appear across the application and on receipts created after you save.</p>' +
           '<div class="form-grid">' +
             field("shopName", "Business / website name", "text", businessName, 'required minlength="2" maxlength="120"') +
-            field("phone", "Business telephone", "text", s.phone || "", 'maxlength="40"') +
+            field("phone", "Business telephone", "text", s.phone || "", 'maxlength="120" placeholder="Separate numbers with commas"') +
             field("address", "Full business address", "text", s.address || "", 'maxlength="300"') +
             field("city", "Location / city", "text", s.city || "", 'maxlength="80"') +
             field("footerText", "Receipt footer message", "text", s.footerText || "", 'maxlength="240"') +
@@ -1048,7 +1158,7 @@ async function renderSettings() {
         '<div class="receipt-brand-preview" id="receipt-brand-preview"><img id="receipt-logo-preview" src="' + h(logo) + '" alt="">' +
           '<strong id="receipt-name-preview">' + h(businessName) + '</strong>' +
           '<span id="receipt-address-preview">' + h([s.address, s.city, s.phone].filter(Boolean).join(" · ")) + '</span>' +
-          '<span class="receipt-preview-rule"></span><span>ITEMS · SUBTOTAL · TOTAL PAID</span>' +
+          '<table class="receipt-preview-table"><thead><tr><th>Product</th><th>Description</th><th>Qty</th><th>Rate</th><th>Discount</th><th>Amount</th></tr></thead><tbody><tr><td>SKU</td><td>Product name</td><td>1</td><td>₦0</td><td>₦0</td><td>₦0</td></tr></tbody></table>' +
           '<span id="receipt-footer-preview">' + h(s.footerText || "Thank you for your purchase.") + '</span></div>' +
       '</section>' +
       (canEdit ? '<div class="form-actions"><button class="btn outline" id="reset-brand-colors" type="button">Restore default colours</button><button class="btn primary" type="submit">Save business settings</button></div>' :

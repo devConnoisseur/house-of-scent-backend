@@ -27,3 +27,12 @@ yarn-debug.log*
 .secrets/
 *.pem
 *.key
+
+# Local Windows installer staging and compiled releases
+/build/
+/artifacts/
+
+# Local database backups and portable customer exports
+/backups/
+*.dump
+HouseOfScent-Backup-*.zip

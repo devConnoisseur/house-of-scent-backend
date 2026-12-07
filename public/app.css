@@ -256,3 +256,11 @@
 .license-card .btn {
   margin-top: 8px;
 }
+
+/* A5 invoice-style receipt preview. */
+.receipt-brand-preview{width:min(430px,100%);align-items:stretch;text-align:left;padding:16px}
+.receipt-brand-preview img{align-self:flex-start}
+.receipt-preview-table{width:100%;table-layout:fixed;border-collapse:collapse;margin:8px 0;font-size:7px}
+.receipt-preview-table th,.receipt-preview-table td{border:1px solid #333;padding:4px 2px;text-align:left;font-size:7px;letter-spacing:0;text-transform:none;overflow-wrap:anywhere}
+.receipt-preview-table th{background:#eee;color:#222}
+.receipt-preview-table td:nth-child(n+3){text-align:right}

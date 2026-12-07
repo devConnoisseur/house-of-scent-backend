@@ -1,0 +1,18 @@
+<service>
+  <id>HouseOfScentApp</id>
+  <name>House of Scent Local Server</name>
+  <description>Local inventory, sales, staff and receipt application for the shop network.</description>
+  <executable>%BASE%\..\runtime\node.exe</executable>
+  <arguments>"%BASE%\..\scripts\windows-service.js"</arguments>
+  <workingdirectory>%BASE%\..</workingdirectory>
+  <startmode>Automatic</startmode>
+  <depend>HouseOfScentPostgres</depend>
+  <delayedAutoStart>true</delayedAutoStart>
+  <hidewindow>true</hidewindow>
+  <onfailure action="restart" delay="10 sec"/>
+  <logpath>%ProgramData%\HouseOfScent\logs</logpath>
+  <log mode="roll"/>
+  <serviceaccount>
+    <username>NT AUTHORITY\LocalService</username>
+  </serviceaccount>
+</service>

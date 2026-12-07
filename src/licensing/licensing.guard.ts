@@ -7,6 +7,7 @@ const LICENSE_EXEMPT_PATHS = new Set([
   '/api/v1/health/ready',
   '/api/v1/admin/licensing/status',
   '/api/v1/admin/licensing/activate',
+  '/api/v1/public/branding',
 ]);
 
 @Injectable()
