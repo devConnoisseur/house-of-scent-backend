@@ -549,7 +549,8 @@ async function renderCheckout() {
     '</div><div class="panel pad"><h2>Order details</h2><form id="checkout-form"><div class="form-grid">' +
     selectField("branchId", "Shop branch", branchOptions(), draft.branchId || state.branches[0].id, 'id="sale-branch" class="wide"') +
     field("customerName", "Customer name (optional)", "text", draft.customerName || "", 'id="client-name"') +
-    field("customerPhone", "Phone (optional)", "tel", draft.customerPhone || "", 'id="client-phone"') +
+    field("customerPhone", "Customer phone (optional)", "tel", draft.customerPhone || "", 'id="client-phone" autocomplete="tel"') +
+    '<div class="wide small muted" id="customer-lookup-status" aria-live="polite">Enter a phone number to check this shop’s saved customer records offline.</div>' +
     field("discount", "Additional fixed discount (₦)", "number", draft.discount || "0", 'id="order-discount" min="0" step=".01"') +
     field("discountReason", "Reason for additional discount", "text", draft.discountReason || "", 'id="discount-reason"') +
     '</div><div class="order-total">' +
@@ -589,6 +590,41 @@ async function renderCheckout() {
   $$("[data-remove]").forEach(b => b.onclick = () => { saveDraft();state.cart.splice(Number(b.dataset.remove),1);renderCheckout(); });
   $("#order-discount").oninput = totals;
   ["#client-name","#client-phone","#sale-branch","#discount-reason"].forEach(s => $(s).onchange = saveDraft);
+  $("#client-name").oninput = saveDraft;
+  let customerLookupTimer = null;
+  let customerLookupSequence = 0;
+  $("#client-phone").addEventListener("input", () => {
+    saveDraft();
+    clearTimeout(customerLookupTimer);
+    const sequence = ++customerLookupSequence;
+    const phone = $("#client-phone").value.trim();
+    const status = $("#customer-lookup-status");
+    if (!phone) {
+      status.textContent = "Enter a phone number to check this shop’s saved customer records offline.";
+      return;
+    }
+    if (phone.replace(/[^0-9]/g, "").length < 7) {
+      status.textContent = "Enter a few more digits to search saved customers.";
+      return;
+    }
+    status.textContent = "Checking saved customer records…";
+    customerLookupTimer = setTimeout(async () => {
+      try {
+        const result = await api("/admin/customers/lookup?phone=" + encodeURIComponent(phone));
+        if (sequence !== customerLookupSequence || $("#client-phone").value.trim() !== phone) return;
+        if (result.found && result.customer) {
+          $("#client-name").value = result.customer.fullName;
+          state.orderDraft.customerName = result.customer.fullName;
+          status.textContent = "Existing customer found: " + result.customer.fullName;
+        } else {
+          status.textContent = "New customer. Enter their name and it will be saved with this sale.";
+        }
+        saveDraft();
+      } catch (error) {
+        if (sequence === customerLookupSequence) status.textContent = error.message;
+      }
+    }, 350);
+  });
   $("#checkout-form").onsubmit = async (event) => {
     event.preventDefault(); totals();
     const t = cartTotals();

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { reconcileLowStock } from '../inventory/low-stock.helper';
 import { DEFAULT_SHOP_SETTINGS } from '../settings/settings.service';
+import { normalizeCustomerPhone } from '../customers/normalize-customer-phone';
 import { OrdersQueryDto } from './dto/orders-query.dto';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { ConfirmPaymentDto } from './dto/confirm-payment.dto';
@@ -129,8 +130,43 @@ export class OrdersService {
       const totalKobo = subtotalKobo - discountKobo;
       if (totalKobo < 1) throw new BadRequestException('Discount cannot reduce the order total to zero or below');
       let customerId: string | undefined;
-      if (dto.customerName?.trim()) {
-        const customer = await tx.customer.create({ data: { fullName: dto.customerName.trim(), phone: dto.customerPhone?.trim() || null } });
+      const customerPhone = dto.customerPhone?.trim() || null;
+      const normalizedPhone = normalizeCustomerPhone(customerPhone);
+      if (customerPhone && !normalizedPhone) {
+        throw new BadRequestException('Enter a valid customer phone number.');
+      }
+      if (normalizedPhone) {
+        const existingCustomer = await tx.customer.findFirst({
+          where: { phoneNormalized: normalizedPhone },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        });
+        if (existingCustomer) {
+          const customer = await tx.customer.update({
+            where: { id: existingCustomer.id },
+            data: {
+              fullName: dto.customerName?.trim() || existingCustomer.fullName,
+              phone: customerPhone,
+              phoneNormalized: normalizedPhone,
+            },
+          });
+          customerId = customer.id;
+        } else {
+          if (!dto.customerName?.trim()) {
+            throw new BadRequestException('Enter the customer name for a new phone number.');
+          }
+          const customer = await tx.customer.create({
+            data: {
+              fullName: dto.customerName.trim(),
+              phone: customerPhone,
+              phoneNormalized: normalizedPhone,
+            },
+          });
+          customerId = customer.id;
+        }
+      } else if (dto.customerName?.trim()) {
+        const customer = await tx.customer.create({
+          data: { fullName: dto.customerName.trim(), phone: null, phoneNormalized: null },
+        });
         customerId = customer.id;
       }
       const id = randomUUID();
