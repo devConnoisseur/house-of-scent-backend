@@ -60,8 +60,9 @@ function Start-AppServiceAndWait {
 }
 
 try {
-    if ([System.IO.Path]::GetExtension($BackupFile).ToLowerInvariant() -ne '.zip') {
-        throw 'Choose a House of Scent portable backup ZIP created by export-shop-backup.ps1.'
+    $backupExtension = [System.IO.Path]::GetExtension($BackupFile).ToLowerInvariant()
+    if ($backupExtension -notin @('.zip', '.dump')) {
+        throw 'Choose a portable backup ZIP or a local PostgreSQL .dump snapshot.'
     }
     if (-not (Test-Path -LiteralPath $configPath)) {
         throw 'Install House of Scent on this PC first. The local application configuration was not found.'
@@ -71,22 +72,29 @@ try {
     }
 
     New-Item -ItemType Directory -Force -Path $staging, $backupRoot | Out-Null
-    Expand-Archive -LiteralPath (Resolve-Path -LiteralPath $BackupFile).Path -DestinationPath $staging -Force
-    $manifestPath = Join-Path $staging 'manifest.json'
-    $dumpFile = Join-Path $staging 'database.dump'
-    if (-not (Test-Path -LiteralPath $manifestPath) -or -not (Test-Path -LiteralPath $dumpFile)) {
-        throw 'This ZIP does not contain a valid House of Scent database backup.'
-    }
-    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-    if ($manifest.product -ne 'HOUSE_OF_SCENT' -or $manifest.formatVersion -ne 1 -or $manifest.databaseFile -ne 'database.dump') {
-        throw 'The backup format or product identifier is not supported.'
+    $manifest = $null
+    if ($backupExtension -eq '.zip') {
+        Expand-Archive -LiteralPath (Resolve-Path -LiteralPath $BackupFile).Path -DestinationPath $staging -Force
+        $manifestPath = Join-Path $staging 'manifest.json'
+        $dumpFile = Join-Path $staging 'database.dump'
+        if (-not (Test-Path -LiteralPath $manifestPath) -or -not (Test-Path -LiteralPath $dumpFile)) {
+            throw 'This ZIP does not contain a valid House of Scent database backup.'
+        }
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+        if ($manifest.product -ne 'HOUSE_OF_SCENT' -or $manifest.formatVersion -ne 1 -or $manifest.databaseFile -ne 'database.dump') {
+            throw 'The backup format or product identifier is not supported.'
+        }
+    } else {
+        $dumpFile = (Resolve-Path -LiteralPath $BackupFile).Path
     }
     $actualHash = (Get-FileHash -LiteralPath $dumpFile -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($actualHash -ne ([string]$manifest.sha256).ToLowerInvariant()) {
+    if ($manifest -and $actualHash -ne ([string]$manifest.sha256).ToLowerInvariant()) {
         throw 'The backup checksum does not match. The archive may be damaged; no shop data was changed.'
     }
     & $pgRestore --list $dumpFile | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'The database archive is not readable. No shop data was changed.' }
+    $backupCreatedAt = if ($manifest) { $manifest.createdAtUtc } else { (Get-Item -LiteralPath $dumpFile).LastWriteTimeUtc.ToString('o') }
+    $backupAppVersion = if ($manifest) { $manifest.applicationVersion } else { 'Local daily database snapshot' }
 
     $databaseUrl = Get-ConfigValue -Name 'DATABASE_URL'
     if ($databaseUrl -notmatch '^postgresql://hos:([^@]+)@127\.0\.0\.1:(\d+)/house_of_scent\?schema=public$') {
@@ -157,8 +165,8 @@ try {
     $appWasRunning = $false
     Write-Output ''
     Write-Output 'HOUSE OF SCENT DATA RESTORED SUCCESSFULLY'
-    Write-Output ('Backup date (UTC): ' + $manifest.createdAtUtc)
-    Write-Output ('Backup application version: ' + $manifest.applicationVersion)
+    Write-Output ('Backup date (UTC): ' + $backupCreatedAt)
+    Write-Output ('Backup application version: ' + $backupAppVersion)
     Write-Output 'Existing customer, product, stock, order, staff, branding and offline license records were restored.'
     Write-Output ('A safety snapshot of the database before restore is retained at: ' + $safetyDump)
 } catch {

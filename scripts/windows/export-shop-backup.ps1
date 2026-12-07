@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory = $true)]
     [ValidateNotNullOrEmpty()]
-    [string]$DestinationPath
+    [string]$DestinationPath,
+    [string]$SourceBackupFile
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,14 +23,26 @@ try {
     $destination = (Resolve-Path -LiteralPath $DestinationPath).Path
     if (-not (Test-Path -LiteralPath $backupScript)) { throw 'The House of Scent backup script was not found.' }
 
-    Write-Output 'Creating and verifying a fresh local database backup...'
-    & $powerShellExe -NoProfile -ExecutionPolicy Bypass -File $backupScript
-    if ($LASTEXITCODE -ne 0) { throw 'The local database backup failed. Check ProgramData\HouseOfScent\logs\backup.log.' }
+    if ($SourceBackupFile) {
+        if ([System.IO.Path]::GetExtension($SourceBackupFile).ToLowerInvariant() -ne '.dump' -or
+            -not (Test-Path -LiteralPath $SourceBackupFile -PathType Leaf)) {
+            throw 'SourceBackupFile must point to an existing House of Scent .dump backup.'
+        }
+        $latestBackup = Get-Item -LiteralPath $SourceBackupFile
+        $pgRestore = Join-Path $env:ProgramData 'HouseOfScent\PostgreSQL\server\bin\pg_restore.exe'
+        & $pgRestore --list $latestBackup.FullName | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'The selected historical backup failed its archive integrity check.' }
+        Write-Output ('Exporting selected historical backup: ' + $latestBackup.Name)
+    } else {
+        Write-Output 'Creating and verifying a fresh local database backup...'
+        & $powerShellExe -NoProfile -ExecutionPolicy Bypass -File $backupScript
+        if ($LASTEXITCODE -ne 0) { throw 'The local database backup failed. Check ProgramData\HouseOfScent\logs\backup.log.' }
 
-    $latestBackup = Get-ChildItem -LiteralPath $backupRoot -File -Filter 'house_of_scent_*.dump' |
-        Sort-Object LastWriteTime -Descending |
-        Select-Object -First 1
-    if (-not $latestBackup) { throw 'No verified local database backup was found.' }
+        $latestBackup = Get-ChildItem -LiteralPath $backupRoot -File -Filter 'house_of_scent_*.dump' |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+        if (-not $latestBackup) { throw 'No verified local database backup was found.' }
+    }
 
     New-Item -ItemType Directory -Force -Path $staging | Out-Null
     $databaseFile = Join-Path $staging 'database.dump'
@@ -43,7 +56,7 @@ try {
     $manifest = [ordered]@{
         product = 'HOUSE_OF_SCENT'
         formatVersion = 1
-        createdAtUtc = (Get-Date).ToUniversalTime().ToString('o')
+        createdAtUtc = $latestBackup.LastWriteTimeUtc.ToString('o')
         applicationVersion = $appVersion
         databaseFile = 'database.dump'
         sha256 = $hash
