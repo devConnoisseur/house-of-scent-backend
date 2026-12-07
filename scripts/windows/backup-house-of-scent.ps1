@@ -24,7 +24,10 @@ try {
     $dbPassword = $Matches[1]
     $dbPort = [int]$Matches[2]
     $pgDump = Join-Path $pgBin 'pg_dump.exe'
-    if (-not (Test-Path -LiteralPath $pgDump)) { throw 'PostgreSQL backup utility was not found.' }
+    $pgRestore = Join-Path $pgBin 'pg_restore.exe'
+    if (-not (Test-Path -LiteralPath $pgDump) -or -not (Test-Path -LiteralPath $pgRestore)) {
+        throw 'PostgreSQL backup utilities were not found.'
+    }
 
     New-Item -ItemType Directory -Force -Path $backupRoot | Out-Null
     & icacls.exe $backupRoot /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /C | Out-Null
@@ -36,12 +39,22 @@ try {
         Remove-Item -LiteralPath $backupFile -Force -ErrorAction SilentlyContinue
         throw 'pg_dump failed. No incomplete backup was retained.'
     }
+    if ((Get-Item -LiteralPath $backupFile).Length -le 0) {
+        Remove-Item -LiteralPath $backupFile -Force -ErrorAction SilentlyContinue
+        throw 'The database backup is empty.'
+    }
+    & $pgRestore --list $backupFile | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Remove-Item -LiteralPath $backupFile -Force -ErrorAction SilentlyContinue
+        throw 'The database backup failed its archive integrity check.'
+    }
 
     Get-ChildItem -LiteralPath $backupRoot -File -Filter 'house_of_scent_*.dump' |
         Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-30) } |
         Remove-Item -Force
 
-    Write-BackupLog "Backup completed: $([System.IO.Path]::GetFileName($backupFile))"
+    Write-BackupLog "Backup completed and verified: $([System.IO.Path]::GetFileName($backupFile))"
+    Write-Output "BACKUP_FILE=$backupFile"
 } catch {
     Write-BackupLog ('BACKUP FAILED: ' + $_.Exception.Message)
     exit 1
