@@ -593,7 +593,13 @@ async function renderCheckout() {
   $("#client-name").oninput = saveDraft;
   let customerLookupTimer = null;
   let customerLookupSequence = 0;
+  let autoFilledCustomerName = null;
   $("#client-phone").addEventListener("input", () => {
+    if (autoFilledCustomerName && $("#client-name").value.trim() === autoFilledCustomerName) {
+      $("#client-name").value = "";
+      state.orderDraft.customerName = "";
+      autoFilledCustomerName = null;
+    }
     saveDraft();
     clearTimeout(customerLookupTimer);
     const sequence = ++customerLookupSequence;
@@ -615,6 +621,7 @@ async function renderCheckout() {
         if (result.found && result.customer) {
           $("#client-name").value = result.customer.fullName;
           state.orderDraft.customerName = result.customer.fullName;
+          autoFilledCustomerName = result.customer.fullName;
           status.textContent = "Existing customer found: " + result.customer.fullName;
         } else {
           status.textContent = "New customer. Enter their name and it will be saved with this sale.";
@@ -769,7 +776,8 @@ function writeReceiptWindow(popup, receipt) {
   const additionalDiscount = Math.max(0, Number(receipt.discount || 0) - lineDiscountTotal);
 
   const products = receipt.items.map(item => {
-    const rate = Number(item.listedUnitPrice || item.unitPrice || 0);
+    const listedRate = Number(item.listedUnitPrice || 0);
+    const rate = listedRate > 0 ? listedRate : Number(item.unitPrice || 0);
     return '<tr>' +
       '<td class="code">' + h(item.sku) + '</td>' +
       '<td class="description">' + h(item.productName) + '</td>' +
@@ -844,7 +852,7 @@ function writeReceiptWindow(popup, receipt) {
     '<div class="paid">PAID</div>' +
     '<div class="footer">' + h(s.footerText || "Thank you for your purchase.") + '</div>' +
     '<div class="signatures"><div>Customer signature</div><div>Authorised by</div></div>' +
-    '<script>window.onload=function(){setTimeout(function(){window.focus();window.print()},500)};<\\/script></body></html>';
+    '<script>window.onload=function(){setTimeout(function(){window.focus();window.print()},500)};</script></body></html>';
   popup.document.open();
   popup.document.write(markup);
   popup.document.close();
