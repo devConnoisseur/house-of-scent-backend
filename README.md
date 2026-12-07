@@ -12,8 +12,9 @@ Customer storefront, public checkout and payment-gateway integration are deliber
 - **Sales:** every cashier can create a pending order, enter quantity (including 12, 30 or 40), offer a one-off unit price, apply a fixed discount and record the reason. Catalogue price remains unchanged.
 - **Order lifecycle:** creating an unpaid shop order reserves stock. Marking it PAID after verifying the payment removes reserved units from on-hand exactly once. Cancelling an unpaid order releases reservations.
 - **White-label business identity:** configure the business / website name, upload a logo, and choose primary, secondary and accent HEX colours. The login screen, browser title and favicon, sidebar, page headers, navigation, action buttons and highlights update from the saved settings. Text contrast is selected automatically for custom colours.
-- **Receipts:** unique number, cashier, timestamp, item quantities and prices, discounts, payment method, business name, logo, address, city, phone and footer. These details are editable in Business settings. Paid receipts retain the branding snapshot from payment time.
-- **Printing:** receipt launches the browser's native print dialog with an 80mm thermal layout. Choose your installed USB or network printer. Automatic silent printing depends on explicit browser/kiosk and printer configuration; not performed by the API.
+- **Customer register:** the cashier can enter a customer's phone number and look up an existing customer from the local database. Nigerian local (080...) and +234 formats are normalized to the same lookup key. A new customer is saved when their first sale is recorded.
+- **Receipts:** unique number, customer name and phone, cashier, timestamp, item quantities and prices, per-item discounts, payment method, business name, logo, address, city, business phone number(s) and footer. Paid receipts retain the branding snapshot from payment time.
+- **Printing:** receipt opens the browser's native print dialog in a compact A5 portrait invoice layout with a six-column table (Product, Description, Quantity, Rate, Discount, Amount). Select A5 paper in the printer driver. Automatic silent printing depends on explicit browser/kiosk and printer configuration; not performed by the API.
 - **Stock alerts:** persistent alerts created when available stock reaches/breaches its reorder level. Owner/admin see all branches; each cashier sees their branch. Browser polls the LAN server every 15 seconds; alerts resolve after restocking or cancellation.
 - **Reports:** daily, weekly and monthly confirmed sales (Africa/Lagos dates), discounts, quantities, payment-method and cashier breakdowns, top products. Print or download CSV.
 - **Owner visibility:** cashier attribution, discount reasons, stock movements and sales summaries.
@@ -36,7 +37,23 @@ A native Windows x64 single-file installer is distributed separately as `HouseOf
 
 **Network safety:** the application listens on the shop LAN. The installer creates a Windows Firewall rule for the selected app port on the Private profile and Local Subnet only. PostgreSQL listens on loopback and is not exposed to the LAN. Do not forward the app port through the router or expose it to the public internet.
 
-**Local data:** PostgreSQL data, the app configuration and logs live under `C:\ProgramData\HouseOfScent`. Normal upgrades preserve this directory. Uninstall stops the app and database services but deliberately preserves the database and configuration so a reinstall can recover the shop. The installer creates an initial PostgreSQL backup and schedules daily backups at 2:00 AM, retaining 30 days under `C:\ProgramData\HouseOfScent\backups`. Copy backups to a separate USB drive or another safe location; same-disk backups do not protect against disk failure. Keep separate verified backups before hardware replacement or OS reinstallation.
+**Local data and recovery:** PostgreSQL data, app configuration and logs live under `C:\ProgramData\HouseOfScent`. Normal upgrades preserve this directory. Uninstall deliberately preserves the database and configuration. A verified database backup is created during setup and daily at 2:00 AM; local snapshots are retained for 30 days under `C:\ProgramData\HouseOfScent\backups`. These local snapshots can help recover accidental deletion, but they do NOT protect against a failed, stolen or wiped PC. Export a portable backup to an encrypted USB drive regularly:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\House of Scent\scripts\windows\export-shop-backup.ps1" -DestinationPath "E:\HouseOfScentBackups"
+```
+
+The exported ZIP contains the database, customer records, products, stock, orders, staff, branding and offline license state, plus a checksum manifest. It does not include passwords or vendor signing keys. Store it separately from the shop PC; it contains customer and business data.
+
+**Restore on the same or a replacement PC:** install the current House of Scent version first, copy the ZIP to that PC, then run PowerShell as Administrator:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\House of Scent\scripts\windows\restore-shop-backup.ps1" -BackupFile "E:\HouseOfScentBackups\HouseOfScent-Backup-YYYYMMDD-HHmmss.zip"
+```
+
+The restore script verifies the archive and checksum, creates a safety snapshot of the target database, restores the backup and applies any pending migrations. It asks you to type `RESTORE` because the current target database will be replaced. On a replacement PC, sign in using the owner/staff accounts from the backup, not the temporary account created during the fresh install. The database backup also restores the offline license state and installation ID, so the existing signed key should remain valid when the same vendor public key is in the installed version.
+
+Restoring a database rewinds the entire shop to the backup time; all changes made after that backup will be lost. It is not a selective single-record undo. If the PC and all off-device backups are lost, an offline installation has no cloud copy from which the vendor can recover the data.
 
 **License security:** the installer contains the vendor's public verification key only. The private signing key remains on the vendor workstation and must never be included in a customer installer or repository. The first launch shows the installation ID and activation screen; no cloud connection is required.
 
@@ -83,11 +100,28 @@ The `backup` container automatically saves a compressed PostgreSQL snapshot to `
 
 On-demand backup to a local folder: `bash scripts/backup-shop.sh` (macOS/Linux). On Windows, run the same `docker compose exec -T postgres pg_dump` command through a scheduled PowerShell script or WSL. Automatic daily backups are already configured in Docker Compose. The manual script is available for before-upgrade backups. Make encrypted offsite/USB copies periodically. **Test restoring backups to a separate, empty database** before relying on them. Never overwrite live data with a restore.
 
+## Manual Windows installer build, updates and distribution
+
+There is no CI/CD. Build the installer manually on a 64-bit Windows 10/11 development PC or Windows VM with Node.js 22+ and Inno Setup 6 installed. From the repository root, run:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\build-installer.ps1
+```
+
+The script installs dependencies, validates Prisma, runs unit tests, builds NestJS, checks the browser and PowerShell scripts, downloads and verifies the PostgreSQL/Visual C++/WinSW redistributables, packages production dependencies and compiles the installer. The result and SHA-256 checksum are written to `artifacts\`:
+
+- `HouseOfScent-Setup-0.5.0-x64.exe`
+- `SHA256SUMS.txt`
+
+Run the installer on a clean Windows test PC and verify first-owner setup, the local database service, app readiness, licensing, receipt printing and backup/restore before distributing it. Create a GitHub Release manually and attach the EXE plus checksum file; no workflow or Actions run is involved.
+
+**Shipping an update:** increase the version in `package.json` and `installer/HouseOfScent.iss`, build and test the new EXE, then send that installer to existing clients. They run it over their existing installation as Administrator; they should NOT uninstall first. Setup stops/replaces the app service, creates a pre-upgrade database backup, applies new Prisma migrations and restarts the service. The shop database and configuration remain under `C:\ProgramData\HouseOfScent`.
+
 ## Development
 
 Node.js 22+, PostgreSQL 16. `npm install`, `npm run prisma:generate`, `npm run prisma:deploy`, `npm run start:dev`. Or use Docker Compose as above.
 
-`npm run check` validates Prisma, runs tests and builds. These checks and Windows installer builds are run manually. No automated CI/CD workflows are configured. Before distributing a new installer, manually verify database migrations, the Windows service startup, offline license gating, owner bootstrap and backup creation.
+`npm run check` validates Prisma, runs tests and builds. These checks and Windows installer builds are run manually. No automated CI/CD workflows are configured. Before distributing a new installer, manually verify database migrations, the Windows service startup, offline license gating, owner bootstrap, A5 receipt printing and backup/restore.
 
 ## Key private endpoints
 
@@ -103,7 +137,7 @@ All are under `/api/v1` and require staff login (except `/admin/auth/login`).
 
 ## Receipt printer setup
 
-Install the manufacturer's thermal printer driver on each cashier laptop that will print. Connect by USB to that laptop, or configure a LAN-connected thermal printer on the same shop network. When the cashier marks an order paid, a print-ready receipt opens and the browser print dialog is triggered. Paid orders can be reprinted from the Paid tab. Select an 80mm paper profile and appropriate margins. The shop logo uses an editable placeholder until replaced in Business settings.
+The default invoice receipt is designed for A5 portrait paper (148 × 210 mm), not full A4. It includes the shop logo on the left, business address and phone number(s) on the right, customer name/phone, invoice details and a six-column product table. Install the printer driver on the server/cashier PC and select A5 paper with portrait orientation and the normal 8 mm margins in the browser print dialog. Paid orders can be reprinted from the Paid tab. Configure the shop logo and contact details in Business Settings before printing.
 
 ## Production and safety
 

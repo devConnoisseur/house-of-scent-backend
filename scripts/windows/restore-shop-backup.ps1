@@ -22,6 +22,8 @@ $postgresServiceName = 'HouseOfScentPostgres'
 $appServiceName = 'HouseOfScentApp'
 $staging = Join-Path $env:TEMP ('HouseOfScentRestore-' + [guid]::NewGuid().ToString('N'))
 $safetyDump = $null
+$appWasRunning = $false
+$restoreSafeToStart = $true
 $env:PGPASSWORD = $null
 
 function Get-ConfigValue {
@@ -114,6 +116,7 @@ try {
 
     $appService = Get-Service -Name $appServiceName -ErrorAction SilentlyContinue
     if ($appService -and $appService.Status -ne 'Stopped') {
+        $appWasRunning = $true
         & $serviceExe stop | Out-Null
         $appService = Get-Service -Name $appServiceName
         $appService.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
@@ -140,12 +143,18 @@ try {
             & $node $prismaCli migrate deploy
             if ($LASTEXITCODE -ne 0) { throw 'The previous database migration state could not be re-applied.' }
         } catch {
+            $restoreSafeToStart = $false
             throw ('Restore failed: ' + $restoreFailure.Exception.Message + ' Automatic rollback also failed: ' + $_.Exception.Message + '. Keep the safety backup at ' + $safetyDump + ' and contact support.')
+        }
+        if ($appWasRunning) {
+            Start-AppServiceAndWait
+            $appWasRunning = $false
         }
         throw ('Restore failed and the previous database was put back. Reason: ' + $restoreFailure.Exception.Message)
     }
 
     Start-AppServiceAndWait
+    $appWasRunning = $false
     Write-Output ''
     Write-Output 'HOUSE OF SCENT DATA RESTORED SUCCESSFULLY'
     Write-Output ('Backup date (UTC): ' + $manifest.createdAtUtc)
@@ -157,5 +166,8 @@ try {
     exit 1
 } finally {
     Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+    if ($appWasRunning -and $restoreSafeToStart) {
+        try { Start-AppServiceAndWait } catch { Write-Warning ('Could not restart the application service after the restore attempt: ' + $_.Exception.Message) }
+    }
     Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
 }

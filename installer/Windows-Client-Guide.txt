@@ -32,11 +32,33 @@ OTHER SHOP COMPUTERS
 DATA AND UPDATES
 - Business data, the local PostgreSQL database and local configuration are stored under:
   C:\ProgramData\HouseOfScent
-- Normal application upgrades preserve that folder and existing shop data.
+- Normal application upgrades preserve that folder and existing shop data. Run a new installer over the existing installation; do not uninstall first.
 - Uninstalling the application also preserves the database by default.
 - Never delete ProgramData\HouseOfScent unless the business has exported and verified its backups.
 - The installer creates an initial backup and schedules a daily backup at 2:00 AM, keeping the latest 30 days under C:\ProgramData\HouseOfScent\backups.
-- Copy backups to a separate USB drive or another safe location. A backup on the same PC does not protect against disk failure.
+- These daily snapshots are on the same PC. They can help undo accidental changes but cannot protect against PC or disk failure.
+- Regularly export a portable copy to an encrypted USB drive:
+  powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\House of Scent\scripts\windows\export-shop-backup.ps1" -DestinationPath "E:\HouseOfScentBackups"
+- The exported ZIP contains shop data and customer information. Keep it private and store it separately from the PC.
+
+RESTORE ON A NEW OR REPLACEMENT PC
+1. Install the current House of Scent installer on the replacement PC.
+2. Copy the latest HouseOfScent-Backup-*.zip file from the USB drive to the new PC.
+3. Open PowerShell as Administrator.
+4. Run:
+   powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\House of Scent\scripts\windows\restore-shop-backup.ps1" -BackupFile "E:\HouseOfScentBackups\HouseOfScent-Backup-YYYYMMDD-HHmmss.zip"
+5. Type RESTORE when prompted. The script verifies the backup, snapshots the new PC's database, restores shop records and applies migrations.
+6. Sign in using the owner/staff accounts from the backup. The database backup also contains the local offline license state and installation ID.
+
+IMPORTANT
+- Restore replaces the entire shop database with the selected backup. Sales and changes after that backup time are not included.
+- If the old PC and all off-device backups are lost, the offline system has no cloud copy from which data can be recovered.
+- Keep at least one backup on an encrypted USB drive that is not stored beside the shop PC.
+
+UPDATES
+- Send the client the new version of HouseOfScent-Setup-<version>-x64.exe.
+- Run it over the existing installation as Administrator. Do not uninstall first.
+- Setup creates a pre-upgrade backup, applies database migrations and restarts the app service while preserving ProgramData\HouseOfScent.
 
 SUPPORT
 - Installer log: C:\ProgramData\HouseOfScent\logs\installer.log
