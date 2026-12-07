@@ -1049,7 +1049,7 @@ async function renderSettings() {
           '<p class="muted small">These details appear across the application and on receipts created after you save.</p>' +
           '<div class="form-grid">' +
             field("shopName", "Business / website name", "text", businessName, 'required minlength="2" maxlength="120"') +
-            field("phone", "Business telephone", "text", s.phone || "", 'maxlength="40"') +
+            field("phone", "Business telephone", "text", s.phone || "", 'maxlength="120" placeholder="Separate numbers with commas"') +
             field("address", "Full business address", "text", s.address || "", 'maxlength="300"') +
             field("city", "Location / city", "text", s.city || "", 'maxlength="80"') +
             field("footerText", "Receipt footer message", "text", s.footerText || "", 'maxlength="240"') +
