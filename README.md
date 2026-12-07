@@ -43,9 +43,17 @@ A native Windows x64 single-file installer is distributed separately as `HouseOf
 powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\House of Scent\scripts\windows\export-shop-backup.ps1" -DestinationPath "E:\HouseOfScentBackups"
 ```
 
-The exported ZIP contains the database, customer records, products, stock, orders, staff, branding and offline license state, plus a checksum manifest. It does not include passwords or vendor signing keys. Store it separately from the shop PC; it contains customer and business data.
+The exported ZIP contains the database, customer records, products, stock, orders, staff, branding and offline license state, plus a checksum manifest. It does not include passwords or vendor signing keys. Store it separately from the shop PC; it contains customer and business data. To export an older daily snapshot instead of the current state, pass `-SourceBackupFile` with that `.dump` file.
 
-**Restore on the same or a replacement PC:** install the current House of Scent version first, copy the ZIP to that PC, then run PowerShell as Administrator:
+**Accidental deletion on the same PC:** choose a daily snapshot from `C:\ProgramData\HouseOfScent\backups` dated before the mistake and restore it directly: 
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\House of Scent\scripts\windows\restore-shop-backup.ps1" -BackupFile "C:\ProgramData\HouseOfScent\backups\house_of_scent_YYYYMMDD_HHMMSS.dump"
+```
+
+To move that historical snapshot to USB first, run `export-shop-backup.ps1 -SourceBackupFile "<path-to-dump>" -DestinationPath "E:\HouseOfScentBackups"`.
+
+**Restore on a replacement PC:** install the current House of Scent version first, copy the portable ZIP to that PC, then run PowerShell as Administrator:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\House of Scent\scripts\windows\restore-shop-backup.ps1" -BackupFile "E:\HouseOfScentBackups\HouseOfScent-Backup-YYYYMMDD-HHmmss.zip"

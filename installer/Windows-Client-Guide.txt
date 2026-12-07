@@ -39,7 +39,16 @@ DATA AND UPDATES
 - These daily snapshots are on the same PC. They can help undo accidental changes but cannot protect against PC or disk failure.
 - Regularly export a portable copy to an encrypted USB drive:
   powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\House of Scent\scripts\windows\export-shop-backup.ps1" -DestinationPath "E:\HouseOfScentBackups"
+- To export a previous daily snapshot instead of making a fresh backup, add -SourceBackupFile "C:\ProgramData\HouseOfScent\backups\house_of_scent_YYYYMMDD_HHMMSS.dump".
 - The exported ZIP contains shop data and customer information. Keep it private and store it separately from the PC.
+- If records are accidentally deleted, a local daily .dump can be restored directly using the restore script below.
+
+RESTORE AN ACCIDENTAL DELETION ON THE SAME PC
+1. Open PowerShell as Administrator.
+2. Choose a daily backup dated before the accidental deletion from C:\ProgramData\HouseOfScent\backups.
+3. Run:
+   powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\House of Scent\scripts\windows\restore-shop-backup.ps1" -BackupFile "C:\ProgramData\HouseOfScent\backups\house_of_scent_YYYYMMDD_HHMMSS.dump"
+4. Type RESTORE when prompted. This replaces the whole database with that snapshot.
 
 RESTORE ON A NEW OR REPLACEMENT PC
 1. Install the current House of Scent installer on the replacement PC.
