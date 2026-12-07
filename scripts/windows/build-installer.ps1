@@ -36,7 +36,7 @@ $env:JWT_SECRET = 'build-only-secret-with-more-than-32-characters'
 $env:NODE_ENV = 'test'
 
 Write-Output 'Installing development dependencies...'
-Invoke-Checked $npmCommand.Source @('install', '--no-audit', '--no-fund') 'npm install'
+Invoke-Checked $npmCommand.Source @('install', '--no-package-lock', '--no-audit', '--no-fund') 'npm install'
 Invoke-Checked $npmCommand.Source @('run', 'prisma:generate') 'Prisma Client generation'
 Invoke-Checked $npmCommand.Source @('run', 'prisma:validate') 'Prisma schema validation'
 Invoke-Checked $nodeCommand.Source @('--check', 'public/app.js') 'Browser JavaScript syntax check'
@@ -128,7 +128,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'installer\Windows-Client-Guide.txt'
 $version = (& $nodeCommand.Source -p "require('./package.json').version").Trim()
 Set-Content -LiteralPath (Join-Path $stage 'BUILD-VERSION.txt') -Value $version -Encoding UTF8
 Write-Output 'Installing production-only dependencies into the Windows payload...'
-Invoke-Checked $npmCommand.Source @('install', '--prefix', $stage, '--omit=dev', '--no-audit', '--no-fund') 'Production dependency packaging'
+Invoke-Checked $npmCommand.Source @('install', '--prefix', $stage, '--omit=dev', '--no-package-lock', '--no-audit', '--no-fund') 'Production dependency packaging'
 $stagePrisma = Join-Path $stage 'node_modules\prisma\build\index.js'
 Invoke-Checked $nodeCommand.Source @($stagePrisma, 'generate', '--schema', (Join-Path $stage 'prisma\schema.prisma')) 'Packaged Prisma Client generation'
 
