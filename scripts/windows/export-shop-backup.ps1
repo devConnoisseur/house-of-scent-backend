@@ -24,8 +24,7 @@ try {
     if (-not (Test-Path -LiteralPath $backupScript)) { throw 'The House of Scent backup script was not found.' }
 
     if ($SourceBackupFile) {
-        if ([System.IO.Path]::GetExtension($SourceBackupFile).ToLowerInvariant() -ne '.dump' -or
-            -not (Test-Path -LiteralPath $SourceBackupFile -PathType Leaf)) {
+        if ([System.IO.Path]::GetExtension($SourceBackupFile).ToLowerInvariant() -ne '.dump' -or -not (Test-Path -LiteralPath $SourceBackupFile -PathType Leaf)) {
             throw 'SourceBackupFile must point to an existing House of Scent .dump backup.'
         }
         $latestBackup = Get-Item -LiteralPath $SourceBackupFile
