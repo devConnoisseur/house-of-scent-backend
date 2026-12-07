@@ -115,7 +115,9 @@ foreach ($directory in @('dist', 'prisma', 'public')) {
 Copy-Item -LiteralPath (Join-Path $repoRoot 'package.json') -Destination $stage -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'scripts\bootstrap-owner.js') -Destination (Join-Path $stage 'scripts\bootstrap-owner.js') -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'scripts\windows-service.js') -Destination (Join-Path $stage 'scripts\windows-service.js') -Force
-Copy-Item -Path (Join-Path $repoRoot 'scripts\windows\*') -Destination (Join-Path $stage 'scripts\windows') -Recurse -Force
+Get-ChildItem -LiteralPath (Join-Path $repoRoot 'scripts\windows') -File |
+    Where-Object { $_.Name -ne 'build-installer.ps1' } |
+    ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $stage 'scripts\windows') -Force }
 Copy-Item -LiteralPath (Join-Path $repoRoot 'service\HouseOfScentService.xml') -Destination (Join-Path $stage 'service\HouseOfScentService.xml') -Force
 Copy-Item -LiteralPath $nodeCommand.Source -Destination (Join-Path $stage 'runtime\node.exe') -Force
 Copy-Item -LiteralPath $postgresInstaller -Destination (Join-Path $stage 'redist\postgresql-16.16-1-windows-x64.exe') -Force
